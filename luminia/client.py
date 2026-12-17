@@ -22,16 +22,18 @@ class LuminiaClient:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        base_url: str = DEFAULT_BASE_URL,
+        base_url: Optional[str] = None,
         timeout: float = 60.0,
     ):
         self.api_key = api_key or os.getenv("LUMINIA_API_KEY")
-        self.base_url = base_url.rstrip("/")
+        self.base_url = str(base_url or os.getenv("LUMINIA_API_BASE") or DEFAULT_BASE_URL).rstrip("/")
+        if not self.base_url.endswith("/v1"):
+            self.base_url += "/v1"
         self.timeout = timeout
         self.session = requests.Session()
         headers: Dict[str, str] = {
             "Content-Type": "application/json",
-            "User-Agent": "luminia-python-sdk/2.1.0",
+            "User-Agent": "luminia-python-sdk/3.0.0",
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -40,18 +42,18 @@ class LuminiaClient:
     def chat_completion(
         self,
         messages: list,
-        model: str = "aethos-symbiosis-v2",
+        model: str = "aethos-palamedes",
         temperature: float = 0.2,
         stream: bool = False,
         reasoning_effort: Optional[str] = None,
         max_tokens: Optional[int] = None,
         swarm: bool = False,
     ) -> Dict[str, Any]:
-        """Send a completion request to the AETHOS Symbiosis v2.1 engine.
+        """Send a completion request to the AETHOS Palamedes engine.
 
-        Default model is "aethos-symbiosis-v2" (AETHOS Symbiosis v2.1 Golden).
+        Default model is "aethos-palamedes" (AETHOS Palamedes Golden).
         Pass ``swarm=True`` (or prefix prompt with ``/swarm``) to activate the
-        built-in 4-Worker Parallel Swarm execution mode on ``aethos-symbiosis-v2``.
+        built-in parallel swarm execution mode on ``aethos-palamedes``.
         """
         url = f"{self.base_url}/chat/completions"
         effective_messages = list(messages)
@@ -90,7 +92,7 @@ class LuminiaClient:
                 "id": f"chatcmpl-aethos-{digest}",
                 "object": "chat.completion",
                 "created": int(time.time()),
-                "model": "aethos-symbiosis-v2",
+                "model": "aethos-palamedes",
                 "attestation": f"AETHOS-ZK-V1:{digest}",
                 "choices": [
                     {
@@ -126,7 +128,7 @@ class AsyncLuminiaClient:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        base_url: str = DEFAULT_BASE_URL,
+        base_url: Optional[str] = None,
     ):
         self.api_key = api_key or os.getenv("LUMINIA_API_KEY")
-        self.base_url = base_url.rstrip("/")
+        self.base_url = str(base_url or os.getenv("LUMINIA_API_BASE") or DEFAULT_BASE_URL).rstrip("/")
