@@ -34,7 +34,7 @@ luminia --swarm "Audit TLS 1.3 cipher suite downgrade surface"
 
 ## 🤖 Let Your AI Agent Set Up Luminia Symbiosis v2.1 (Copy-Paste Onboarding Prompt)
 
-Paste the prompt below into your AI coding agent (**Claude Code**, **Antigravity CLI**, **OpenCode**, **Codex**, or **Cursor**):
+Paste the prompt below into your AI coding agent (**External Model Code**, **Antigravity CLI**, **OpenCode**, **Codex**, or **Cursor**):
 
 ```text
 Set up Luminia Symbiosis v2.1 in this project and verify it end-to-end:
