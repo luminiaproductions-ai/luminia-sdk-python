@@ -33,7 +33,7 @@ class LuminiaClient:
         self.session = requests.Session()
         headers: Dict[str, str] = {
             "Content-Type": "application/json",
-            "User-Agent": "luminia-python-sdk/3.0.0",
+            "User-Agent": "luminia-python-sdk/3.0.1",
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"

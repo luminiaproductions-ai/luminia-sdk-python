@@ -5,7 +5,7 @@ from luminia.client import DEFAULT_BASE_URL, AsyncLuminiaClient, LuminiaClient
 
 
 def test_version_and_default_gateway():
-    assert luminia.__version__ == "3.0.0"
+    assert luminia.__version__ == "3.0.1"
     assert DEFAULT_BASE_URL == "https://api.luminiaproductions.com/v1"
     client = LuminiaClient(api_key="your-api-key")
     assert client.base_url == "https://api.luminiaproductions.com/v1"

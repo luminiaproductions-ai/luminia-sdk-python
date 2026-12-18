@@ -137,7 +137,7 @@ from luminia_cloud.pty_shell import InteractivePTYShell, get_task_manager
 
 logger = logging.getLogger("luminia_cloud.cli")
 
-CLI_VERSION = "3.0.0"
+CLI_VERSION = "3.0.1"
 
 # Optional prompt_toolkit for interactive autocomplete and persistent history
 try:
@@ -2900,7 +2900,9 @@ def _auto_scribe_compact_summarizer(transcript_blob: str, fallback_client: Any =
 
 
 def _ensure_no_dangling_tool_call(history: list[dict[str, Any]]) -> None:
-    """If the last message is an assistant <tool_call> with no result (e.g. Ctrl+C), append an 'interrupted' result."""
+    """[SENSI] If the last message is an assistant <tool_call> with no result (e.g. Ctrl+C/crash),
+    append an 'interrupted' result AND a closing assistant ack so role alternation (`tool -> assistant -> user`)
+    never breaks on the next operator turn."""
     if not history:
         return
     last = history[-1]
@@ -2911,7 +2913,58 @@ def _ensure_no_dangling_tool_call(history: list[dict[str, Any]]) -> None:
         history.append(
             {
                 "role": "user",
-                "content": '[TOOL_RESULT tool=interrupted]\n{"success": false, "interrupted": true, "error": "Execution interrupted by operator (Ctrl+C) before returning output. Do NOT invent or assume results from the interrupted call."}',
+                "content": '[TOOL_RESULT tool=interrupted]\n{"success": false, "interrupted": true, "error": "Execution interrupted by operator before returning output. Do NOT invent or assume results from the interrupted call."}',
+            }
+        )
+        history.append(
+            {
+                "role": "assistant",
+                "content": "[Interrupted by operator — prior context preserved; awaiting next instruction.]",
+            }
+        )
+
+
+def _preserve_interrupted_step_history(
+    history: list[dict[str, Any]],
+    current_prompt: str,
+    *,
+    tool_feedback_blocks: Optional[list[str]] = None,
+    reason: str = "operator interrupt",
+) -> None:
+    """[SENSI] Preserve completed tool results and strict role alternation on Esc / Ctrl+C.
+
+    Prevents two silent context-corruption bugs:
+    1. Losing step k-1's real `[TOOL_RESULT]` sitting in `current_prompt` when interrupting step k streaming.
+    2. Losing already-completed `tool_feedback_blocks` or leaving `history` ending in a `user`/`tool` message
+       (which breaks `tool -> user` role alternation on the next operator turn).
+    """
+    cp = str(current_prompt or "").strip()
+    if cp:
+        last_c = str(history[-1].get("content") or "").strip() if history else ""
+        last_r = str(history[-1].get("role") or "") if history else ""
+        if not (last_r == "user" and last_c == cp):
+            history.append({"role": "user", "content": cp})
+
+    if tool_feedback_blocks:
+        fb_joined = "\n\n".join(str(b) for b in tool_feedback_blocks if str(b).strip()).strip()
+        if fb_joined:
+            # Append any tools that already finished before Ctrl+C, plus a note that the rest of the batch was interrupted
+            fb_joined += (
+                '\n\n[TOOL_RESULT tool=interrupted]\n'
+                '{"success": false, "interrupted": true, "partial_batch_preserved": true, '
+                '"error": "Remaining tool call(s) in this step were interrupted by operator; earlier results above succeeded."}'
+            )
+            history.append({"role": "user", "content": fb_joined})
+
+    # If history STILL ends on an assistant <tool_call> (e.g. Ctrl+C before tool 1 finished), close it cleanly
+    _ensure_no_dangling_tool_call(history)
+
+    # Always guarantee history ends on an assistant message so the next operator turn starts cleanly with `assistant -> user`
+    if history and history[-1].get("role") in ("user", "tool"):
+        history.append(
+            {
+                "role": "assistant",
+                "content": f"[Turn paused ({reason}) — all completed tool outputs above are preserved; awaiting your next instruction.]",
             }
         )
 
@@ -5582,8 +5635,13 @@ class CommercialREPL:
                                 reasoning=resp.get("reasoning"),
                             )
                 except KeyboardInterrupt:
-                    self.console.print("\n[#f59e0b]  ●[/] [dim]Generation interrupted.[/dim]")
-                    _ensure_no_dangling_tool_call(self.history)
+                    self.console.print("\n[#f59e0b]  ●[/] [dim]Generation interrupted (context preserved).[/dim]")
+                    # [SENSI] Preserve step k-1 completed [TOOL_RESULT] in current_prompt + close role alternation cleanly
+                    _preserve_interrupted_step_history(
+                        self.history,
+                        current_prompt,
+                        reason="Ctrl+C during generation",
+                    )
                     if hasattr(self.tui, "_queued_user_msgs"):
                         self.tui._queued_user_msgs.clear()
                     final_turn_answer = "[Generation interrupted by operator]"
@@ -5618,7 +5676,13 @@ class CommercialREPL:
                     resp["content"] = content
 
                 if resp.get("cancelled"):
-                    # Never pollute history with half-streamed/looping cancelled output!
+                    # [SENSI] Never drop step k-1's real [TOOL_RESULT] in current_prompt or leave dangling <tool_call>!
+                    # Half-streamed output is discarded, while all completed tool context is preserved with clean role alternation.
+                    _preserve_interrupted_step_history(
+                        self.history,
+                        current_prompt,
+                        reason="Esc cancelled generation",
+                    )
                     final_turn_answer = "[Generation cancelled by operator]"
                     break
 
@@ -6014,8 +6078,14 @@ class CommercialREPL:
                             abort_reason = err_abort
                             break
                 except KeyboardInterrupt:
-                    self.console.print("\n[#f59e0b]  ●[/] [dim]Tool execution interrupted.[/dim]")
-                    _ensure_no_dangling_tool_call(self.history)
+                    self.console.print("\n[#f59e0b]  ●[/] [dim]Tool execution interrupted (completed tool results preserved).[/dim]")
+                    # [SENSI] Preserve any tool results already completed in this batch + close role alternation cleanly
+                    _preserve_interrupted_step_history(
+                        self.history,
+                        "",
+                        tool_feedback_blocks=tool_feedback_blocks,
+                        reason="Ctrl+C during tool execution",
+                    )
                     if hasattr(self.tui, "_queued_user_msgs"):
                         self.tui._queued_user_msgs.clear()
                     final_turn_answer = "[Tool execution interrupted by operator]"

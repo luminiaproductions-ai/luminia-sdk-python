@@ -1,4 +1,4 @@
-# Luminia Python SDK and CLI 3.0.0
+# Luminia Python SDK and CLI 3.0.1
 
 The `luminia-sdk` package provides a backwards-compatible Python API, the `luminia` command-line client, and a public security engineering toolkit. The default API base is `https://api.luminiaproductions.com/v1`. Set `LUMINIA_API_BASE` to use another compatible gateway and `LUMINIA_API_KEY` to authenticate.
 

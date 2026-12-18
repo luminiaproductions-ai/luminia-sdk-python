@@ -358,7 +358,7 @@ class LuminiaCloudClient:
         headers: dict[str, str] = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "Luminia-Cloud-Client/3.0.0",
+            "User-Agent": "Luminia-Cloud-Client/3.0.1",
         }
 
         # Supports Bearer api_key or session_token

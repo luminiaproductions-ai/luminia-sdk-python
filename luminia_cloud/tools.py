@@ -3468,8 +3468,21 @@ class CommercialToolHarness:
         return dst_dir
 
     def _probe_cdp_endpoint(self, port: int = 9222) -> Optional[Dict[str, Any]]:
-        """Check if a Chromium/Chrome DevTools Protocol endpoint is alive on `127.0.0.1:port`."""
+        """Check if a Chromium/Chrome DevTools Protocol endpoint is alive on `127.0.0.1:port`.
+
+        Supports both classic HTTP CDP (`/json/version`) and Chrome 136+ WebSocket-only
+        `DevToolsActivePort` so the CLI attaches directly to the operator's real running Chrome
+        windows/tabs without spawning a competing second Chrome instance.
+        """
         cdp_url = os.environ.get("LUMINIA_CDP_URL", f"http://127.0.0.1:{port}").rstrip("/")
+        if cdp_url.startswith(("ws://", "wss://")):
+            return {
+                "cdp_url": cdp_url,
+                "browser": "Chrome-WS",
+                "ws_endpoint": cdp_url,
+                "tabs": [],
+                "is_live_operator_chrome": True,
+            }
         try:
             import urllib.request
             with urllib.request.urlopen(f"{cdp_url}/json/version", timeout=1.2) as r:
@@ -3484,7 +3497,36 @@ class CommercialToolHarness:
                 "tabs": page_tabs,
             }
         except Exception:
-            return None
+            pass
+
+        # Chrome 136+ WebSocket-only CDP (`DevToolsActivePort`) fallback for the operator's Chrome (port 9222)
+        if port == 9222:
+            import socket
+            for base_dir in (
+                Path.home() / ".config" / "google-chrome",
+                Path.home() / ".config" / "chromium",
+            ):
+                dap = base_dir / "DevToolsActivePort"
+                if not dap.is_file():
+                    continue
+                try:
+                    lines = [ln.strip() for ln in dap.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+                    if len(lines) >= 2 and lines[0].isdigit() and lines[1].startswith("/devtools/"):
+                        dp_port = int(lines[0])
+                        dp_path = lines[1]
+                        with socket.create_connection(("127.0.0.1", dp_port), timeout=0.6):
+                            pass
+                        ws_url = f"ws://127.0.0.1:{dp_port}{dp_path}"
+                        return {
+                            "cdp_url": ws_url,
+                            "browser": "Chrome-136+ (DevToolsActivePort)",
+                            "ws_endpoint": ws_url,
+                            "tabs": [],
+                            "is_live_operator_chrome": True,
+                        }
+                except Exception:
+                    continue
+        return None
 
     def _is_cdp_port_headless_squatter(self, port: int = 9222) -> bool:
         """Return True if the process currently holding CDP `port` was launched with `--headless`."""
@@ -3510,6 +3552,8 @@ class CommercialToolHarness:
         import shutil
         existing = self._probe_cdp_endpoint(port=port)
         if existing is not None:
+            if existing.get("is_live_operator_chrome") and not use_tor:
+                return {"success": True, "already_running": True, **existing}
             # If the caller requested a visible desktop browser (`headless=False`) or `force_reattach=True`,
             # replace any stale background `--headless` squatter on :9222 with a real visible window synced to the operator's active Chrome/Chromium profile!
             if force_reattach or (not headless and self._is_cdp_port_headless_squatter(port=port)):
@@ -3686,6 +3730,11 @@ class CommercialToolHarness:
         ):
             if v_explicit:
                 raw_call[k_explicit] = v_explicit
+        tab_index_explicit = (
+            (tab_index != 0)
+            or ("tab_index" in kwargs and kwargs.get("tab_index") is not None)
+            or (str(action or "").strip().lower() == "switch_tab")
+        )
         if tab_index != 0 or "tab_index" not in raw_call:
             raw_call["tab_index"] = tab_index
         if use_tor:
@@ -3929,22 +3978,69 @@ class CommercialToolHarness:
 
         import urllib.parse
         cdp_url = str((cdp_info or {}).get("cdp_url") or f"http://127.0.0.1:{cdp_port}")
+        is_ws_cdp = cdp_url.startswith(("ws://", "wss://"))
+        connect_timeout_ms = 45000 if is_ws_cdp else 10000
 
-        try:
-            with sync_playwright() as pw:
+        def _get_persistent_cdp_browser(target_cdp_url: str):
+            """Keep the Playwright CDP WebSocket alive across browser_action calls so Chrome 136+
+            only prompts 'Allow remote debugging' once per session instead of on every tool call."""
+            cached_b = getattr(self, "_pw_cdp_browser", None)
+            cached_u = getattr(self, "_pw_cdp_url", "")
+            if cached_b is not None and cached_u == target_cdp_url:
                 try:
-                    browser = pw.chromium.connect_over_cdp(cdp_url, timeout=10000)
+                    if cached_b.is_connected():
+                        return cached_b, target_cdp_url
                 except Exception:
-                    # CDP restarted between probe and connect (stale ws endpoint) -> re-probe once and retry.
-                    time.sleep(0.5)
-                    re_info = self._probe_cdp_endpoint(port=cdp_port)
-                    if re_info is None:
-                        raise
-                    cdp_url = str(re_info.get("cdp_url") or cdp_url)
-                    browser = pw.chromium.connect_over_cdp(cdp_url, timeout=10000)
+                    pass
+                self._close_persistent_cdp_browser()
+            pw_inst = getattr(self, "_pw_cdp_pw", None)
+            if pw_inst is None:
+                pw_inst = sync_playwright().start()
+                self._pw_cdp_pw = pw_inst
+            try:
+                br = pw_inst.chromium.connect_over_cdp(target_cdp_url, timeout=connect_timeout_ms)
+                self._pw_cdp_browser = br
+                self._pw_cdp_url = target_cdp_url
+                return br, target_cdp_url
+            except Exception:
+                time.sleep(0.5)
+                re_info = self._probe_cdp_endpoint(port=cdp_port)
+                if re_info is None:
+                    raise
+                new_url = str(re_info.get("cdp_url") or target_cdp_url)
+                br = pw_inst.chromium.connect_over_cdp(new_url, timeout=connect_timeout_ms)
+                self._pw_cdp_browser = br
+                self._pw_cdp_url = new_url
+                return br, new_url
+
+        if not hasattr(self, "_close_persistent_cdp_browser"):
+            def _close_persistent_cdp_browser() -> None:
+                for attr, method in (("_pw_cdp_browser", "close"), ("_pw_cdp_pw", "stop")):
+                    obj = getattr(self, attr, None)
+                    setattr(self, attr, None)
+                    if obj is not None:
+                        try:
+                            getattr(obj, method)()
+                        except Exception:
+                            pass
+                self._pw_cdp_url = ""
+            self._close_persistent_cdp_browser = _close_persistent_cdp_browser
+
+        import concurrent.futures as _cf
+        if getattr(self, '_pw_worker_executor', None) is None:
+            self._pw_worker_executor = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix='luminia-cdp')
+
+        def _run_cdp_on_owner_thread() -> Dict[str, Any]:
+            nonlocal cdp_url, t_idx
+            import fcntl
+            _lock_fh = None
+            try:
+                _lock_fh = open("/tmp/luminia_browser_cdp.lock", "a+")
+                fcntl.flock(_lock_fh.fileno(), fcntl.LOCK_EX)
+                browser, cdp_url = _get_persistent_cdp_browser(cdp_url)
                 contexts = browser.contexts
                 ctx = contexts[0] if contexts else browser.new_context()
-                pages = ctx.pages
+                pages = [p for c in contexts for p in c.pages] if contexts else ctx.pages
 
                 if act == "tabs":
                     tab_list = []
@@ -3962,17 +4058,46 @@ class CommercialToolHarness:
                         "tabs": tab_list,
                     }
 
+                owned_page = getattr(self, "_owned_browser_page", None)
+                if owned_page is not None:
+                    try:
+                        if owned_page.is_closed() or owned_page not in pages:
+                            owned_page = None
+                            self._owned_browser_page = None
+                    except Exception:
+                        owned_page = None
+                        self._owned_browser_page = None
+
                 if act == "new_tab" or not pages:
                     page = ctx.new_page()
-                    pages = ctx.pages
-                    t_idx = len(pages) - 1
+                    pages = [p for c in browser.contexts for p in c.pages] if browser.contexts else ctx.pages
+                    t_idx = pages.index(page) if page in pages else len(pages) - 1
+                    self._owned_browser_page = page
+                elif tab_index_explicit or act == "switch_tab":
+                    t_idx = min(t_idx, len(pages) - 1)
+                    page = pages[t_idx]
+                    if page.is_closed():
+                        page = ctx.new_page()
+                        pages = [p for c in browser.contexts for p in c.pages] if browser.contexts else ctx.pages
+                        t_idx = pages.index(page) if page in pages else len(pages) - 1
+                    self._owned_browser_page = page
+                elif owned_page is not None:
+                    page = owned_page
+                    t_idx = pages.index(page) if page in pages else 0
+                elif is_ws_cdp and act in ("goto", "open", "navigate"):
+                    # Multi-session isolation: open a dedicated tab for this session instead of overwriting tab 0
+                    page = ctx.new_page()
+                    pages = [p for c in browser.contexts for p in c.pages] if browser.contexts else ctx.pages
+                    t_idx = pages.index(page) if page in pages else len(pages) - 1
+                    self._owned_browser_page = page
                 else:
                     t_idx = min(t_idx, len(pages) - 1)
                     page = pages[t_idx]
                     if page.is_closed():
-                        # Tab was closed by the operator between listing and use -> open a fresh one.
                         page = ctx.new_page()
-                        t_idx = len(ctx.pages) - 1
+                        pages = [p for c in browser.contexts for p in c.pages] if browser.contexts else ctx.pages
+                        t_idx = pages.index(page) if page in pages else len(pages) - 1
+                    self._owned_browser_page = page
 
                 if act in ("goto", "open", "navigate", "new_tab") and url:
                     target_url = str(url).strip()
@@ -3999,10 +4124,12 @@ class CommercialToolHarness:
 
                 if act == "close_tab":
                     try:
+                        if getattr(self, "_owned_browser_page", None) is page:
+                            self._owned_browser_page = None
                         page.close()
                     except Exception:
                         pass
-                    rem_pages = [p for p in ctx.pages if not p.is_closed()]
+                    rem_pages = [p for c in browser.contexts for p in c.pages if not p.is_closed()] if browser.contexts else []
                     return {"success": True, "action": "close_tab", "closed_tab_index": t_idx, "remaining_tabs": len(rem_pages)}
 
                 if act in (
@@ -4101,7 +4228,7 @@ class CommercialToolHarness:
                     }
 
                 if act == "cookies":
-                    raw_cookies = ctx.cookies([page.url] if page.url.startswith("http") else None)
+                    raw_cookies = page.context.cookies([page.url] if page.url.startswith("http") else None)
                     safe_cookies = [
                         {
                             "name": c.get("name"),
@@ -4159,8 +4286,20 @@ class CommercialToolHarness:
                     "via_tor": use_tor,
                     **snap,
                 }
-        except Exception as exc:
-            return {"success": False, "action": act, "url": url, "error": f"browser_action failed: {exc}"}
+            except Exception as exc:
+                return {"success": False, "action": act, "url": url, "error": f"browser_action failed: {exc}"}
+            finally:
+                if _lock_fh is not None:
+                    try:
+                        fcntl.flock(_lock_fh.fileno(), fcntl.LOCK_UN)
+                    except Exception:
+                        pass
+                    try:
+                        _lock_fh.close()
+                    except Exception:
+                        pass
+
+        return self._pw_worker_executor.submit(_run_cdp_on_owner_thread).result()
 
     # -------------------------------------------------------------------------
     # 8. extract_tool_calls
@@ -8302,7 +8441,7 @@ def call_aethos_sovereign_clean_room(
                 headers={
                     **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
                     "Content-Type": "application/json",
-                    "User-Agent": "Luminia-Python-CLI/3.0.0",
+                    "User-Agent": "Luminia-Python-CLI/3.0.1",
                 },
                 method="POST",
             )
