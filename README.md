@@ -164,3 +164,24 @@ luminia
 ---
 
 © 2026 Luminia Productions. All rights reserved. Sovereign Intelligence & Offensive Security Architecture.
+
+
+---
+
+## 🔥 Open-Weight Models & Benchmarks (Luminia Privacy Labs)
+
+Run the Luminia CLI & Sovereign Agentic Harness directly against our open-weight pure-BF16 / `0% Q4` GGUF releases:
+
+- 🤗 **AETHOS Shogun-20B-Apex (`Q6_K`, `0% Q4`, `16.05 GiB` GPU Weights, `393K` `Q8_0` ctx on 24 GB GPU, `38.9 tok/s` @ `260K`):**  
+  [`Luminia-productions/AETHOS-Shogun-20B-Apex-GGUF`](https://huggingface.co/Luminia-productions/AETHOS-Shogun-20B-Apex-GGUF)
+- 🤗 **AETHOS Cerberus v3.3 (Era-14 Multi-Organ Suite — Shogun-35B + Judge-9B-Vision + Scribe-4B-Oracle):**  
+  [`Luminia-productions/AETHOS-Cerberus-v3.3-Era14-GGUF`](https://huggingface.co/Luminia-productions/AETHOS-Cerberus-v3.3-Era14-GGUF)
+- 🤗 **HuggingFace Top-Tier Collection:**  
+  [`AETHOS Sovereign Intelligence — Top-Tier Releases`](https://huggingface.co/collections/Luminia-productions/aethos-sovereign-intelligence-flagship-releases-6b26bcf39fb1ac3abf0f49be)
+- 📊 **Deterministic Evaluation & Benchmark Harness:**  
+  [`luminiaproductions-ai/aethos-eval-harness`](https://github.com/luminiaproductions-ai/aethos-eval-harness) · [Live Benchmarks (`luminiaproductions.com/benchmarks/`)](https://luminiaproductions.com/benchmarks/#shogun-20b-apex)
+
+### Quick Connect to Local `Shogun-20B-Apex` (`llama-server`)
+```bash
+luminia --url http://127.0.0.1:18099 -m aethos-shogun-20b-apex
+```
