@@ -105,7 +105,7 @@ def _wrap(line: str, width: int, subsequent_indent: str = "") -> list:
 
 
 def render_user_turn(text: str, timestamp: Optional[str] = None, width: int = 100) -> Group:
-    """Render an unmistakable AETHOS-style User Turn block (bold emerald left bar + dark slate surface)."""
+    """Render an unmistakable AGY-style User Turn block (bold emerald left bar + dark slate surface)."""
     width = max(28, int(width or 100))
     inner_w = max(16, width - 4)
     rows: list = [Text("")]

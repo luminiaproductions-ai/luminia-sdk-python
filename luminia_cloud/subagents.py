@@ -90,9 +90,9 @@ _SUBAGENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
 # Maximum number of autonomous tool-steps a subagent may take per spawn.
 _MAX_AUTONOMOUS_STEPS = 3
 
-# Alias normalization and Dual- specialist model routing:
-#   coder / auditor / zeroday / engineer -> aethos-sovereign
-#   explorer / recon / planner / verifier / general -> aethos-palamedes
+# Alias normalization and Dual-A100 specialist model routing:
+#   coder / auditor / zeroday / engineer -> aethos-forge-27b-v5
+#   explorer / recon / planner / verifier / general -> aethos-symbiosis-v2
 _SUBAGENT_ALIASES: Dict[str, str] = {
     "explore": "explorer",
     "research": "explorer",
@@ -120,7 +120,7 @@ def _resolve_subagent_model(agent_type: str, model: Optional[str] = None) -> str
         from .swarm_board import resolve_specialist_model
         return resolve_specialist_model(agent_type, None)
     except Exception:
-        return "aethos-sovereign" if agent_type in _FORGE_SPECIALIST_TYPES else "aethos-palamedes"
+        return "aethos-forge-27b-v5" if agent_type in _FORGE_SPECIALIST_TYPES else "aethos-symbiosis-v2"
 
 
 # System prompt template used to constrain each subagent to its role and tools.
@@ -241,9 +241,9 @@ class CommercialSubagentManager:
             Optional Rich console for status rendering.  If omitted, a default
             :class:`rich.console.Console` is used when Rich is available.
         model : Optional[str]
-            Optional explicit model override. When omitted, routes coding/security review
-            specialists to ``"aethos-sovereign"`` and exploration/planning/verification
-            specialists to ``"aethos-palamedes"``.
+            Optional explicit model override. When omitted, routes coding/security/0-day
+            specialists to ``"aethos-forge-27b-v5"`` and exploration/planning/verification
+            specialists to ``"aethos-symbiosis-v2"``.
 
         Returns
         -------

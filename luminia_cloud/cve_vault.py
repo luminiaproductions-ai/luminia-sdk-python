@@ -8,7 +8,7 @@ Combines:
      - OSV.dev / GHSA (PyPI, npm, crates.io, Go, GitHub Actions with exact `affected_range` & `fixed_version`)
      - NIST NVD 2.0 High/Critical CVEs + Exploit-DB + MITRE ATT&CK Enterprise
      - Priority-Weighted Hybrid Ranking: BM25 + KEV + EPSS + CVSS + Recency + Fix-Availability
-  2. Optional semantic index endpoint configured by LUMINIA_VECTOR_VAULT_URL
+  2. Live GPU Semantic Vector Vault (:18096, BGE-small embeddings)
   3. Live Multi-API Fallback (NIST NVD 2.0 + FIRST.org EPSS + OSV.dev Package/Vuln API + Web Advisories)
 """
 
@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-DEFAULT_VECTOR_URL = os.environ.get("LUMINIA_VECTOR_VAULT_URL", "").rstrip("/")
+DEFAULT_VECTOR_URL = os.environ.get("AETHOS_VECTOR_VAULT_URL", "http://127.0.0.1:18096")
 UA_HEADER = {"User-Agent": "Luminia-AETHOS-Defensive-Vault/4.0"}
 
 _ECOSYSTEM_ALIASES = {
@@ -55,11 +55,14 @@ def _normalize_ecosystem(raw: str) -> str:
 
 
 def _find_vault_db() -> Optional[Path]:
-    env_p = os.environ.get("LUMINIA_CVE_VAULT_DB", "").strip()
+    env_p = os.environ.get("AETHOS_CVE_VAULT_DB", "").strip()
     if env_p and Path(env_p).is_file():
         return Path(env_p)
-    cache_dir = Path(os.environ.get("LUMINIA_CVE_VAULT_DIR") or (Path.home() / ".cache" / "luminia" / "vuln_feeds_cache"))
-    search_dirs = [cache_dir]
+    search_dirs = [
+        Path("/dev/shm/ray_warp"),
+        Path.home() / "Desktop" / "Luminia-AETHOS" / "vuln_feeds_cache",
+        Path("/home/kali/Desktop/Luminia-AETHOS/vuln_feeds_cache"),
+    ]
     for d in search_dirs:
         if d.is_dir():
             cands = sorted(d.glob("*vuln*.sqlite")) + sorted(d.glob("*mega*.sqlite"))
@@ -133,7 +136,8 @@ def _auto_cache_advisories_to_sqlite(db_path: Optional[Path], items: List[Dict[s
     target_dbs = [
         p for p in (
             db_path,
-            Path(os.environ.get("LUMINIA_CVE_VAULT_DB") or (Path.home() / ".cache" / "luminia" / "vuln_feeds_cache" / "vuln_vault.sqlite")),
+            Path("/dev/shm/ray_warp/hippocampus_vuln_vault.sqlite"),
+            Path("/home/kali/Desktop/Luminia-AETHOS/vuln_feeds_cache/hippocampus_mega_v3.sqlite"),
         )
         if p is not None and p.is_file()
     ]
@@ -441,7 +445,7 @@ def cve_vault_search(
 ) -> Dict[str, Any]:
     """
     Search the local CVE Vault v4 (POLONIUM: CISA KEV + FIRST EPSS + OSV/GHSA + NVD 2.0 +
-    Exploit-DB + MITRE ATT&CK) + optional semantic index.
+    Exploit-DB + MITRE ATT&CK) + GPU semantic vector index (:18096).
     Supports free-text queries, exact CVE/GHSA/RUSTSEC/PYSEC/EDB/MITRE IDs, structured filters
     (kev_only, min_epss, min_cvss, ecosystem, package, year), or 'latest' for newest active threats.
     """
@@ -612,7 +616,38 @@ def cve_vault_search(
                         fts_q = _sanitize_fts_query(f"{q} {pkg}".strip())
                         fetch_k = max(lim * 8, 80)
                         if fts_q:
-                            if cat:
+                            if has_meta and has_struct_filters:
+                                m_wheres: List[str] = [f"{tbl} MATCH ?"]
+                                m_params: List[Any] = [fts_q]
+                                if cat:
+                                    m_wheres.append(f"lower({tbl}.category) LIKE ?")
+                                    m_params.append(f"%{cat.lower()}%")
+                                if kev_flag:
+                                    m_wheres.append("m.is_kev = 1")
+                                if min_epss_f > 0:
+                                    m_wheres.append("m.epss_score >= ?")
+                                    m_params.append(min_epss_f)
+                                if min_cvss_f > 0:
+                                    m_wheres.append("m.cvss_score >= ?")
+                                    m_params.append(min_cvss_f)
+                                if eco:
+                                    m_wheres.append("lower(m.ecosystem) = lower(?)")
+                                    m_params.append(eco)
+                                if pkg:
+                                    m_wheres.append("lower(m.package_name) LIKE ?")
+                                    m_params.append(f"%{pkg.lower()}%")
+                                if yr_filter > 0:
+                                    m_wheres.append("m.published_year = ?")
+                                    m_params.append(yr_filter)
+                                m_params.append(fetch_k)
+                                rows = conn.execute(
+                                    f"SELECT {tbl}.vuln_id, {tbl}.category, {tbl}.title, {tbl}.attack_mechanics, {tbl}.defense_remediation, bm25({tbl}) "
+                                    f"FROM {tbl} INNER JOIN vuln_meta m ON m.vuln_id = {tbl}.vuln_id "
+                                    f"WHERE {' AND '.join(m_wheres)} "
+                                    f"ORDER BY m.is_kev DESC, m.published_year DESC, m.epss_score DESC, bm25({tbl}) LIMIT ?",
+                                    m_params,
+                                ).fetchall()
+                            elif cat:
                                 rows = conn.execute(
                                     f"SELECT vuln_id, category, title, attack_mechanics, defense_remediation, bm25({tbl}) "
                                     f"FROM {tbl} WHERE {tbl} MATCH ? AND lower(category) LIKE ? "
@@ -658,8 +693,8 @@ def cve_vault_search(
         finally:
             conn.close()
 
-    # 2. Optional semantic index
-    if semantic and DEFAULT_VECTOR_URL and q and not wants_latest and not has_struct_filters:
+    # 2. Live GPU Semantic Vector Vault (:18096)
+    if semantic and q and not wants_latest and not has_struct_filters:
         try:
             payload = json.dumps({"query": q, "limit": min(lim, 10)}).encode("utf-8")
             req = urllib.request.Request(
@@ -690,7 +725,7 @@ def cve_vault_search(
     if not db_path and not semantic_hits:
         return {
             "success": False,
-            "error": "Neither local CVE SQLite vault nor semantic index API is reachable.",
+            "error": "Neither local CVE SQLite vault nor GPU Semantic Vector API (:18096) is reachable.",
         }
 
     # Detect unmatched query terms

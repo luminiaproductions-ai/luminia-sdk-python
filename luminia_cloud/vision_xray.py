@@ -1,7 +1,7 @@
 """
 Luminia Vision X-Ray — Deterministic Pixel-per-Pixel, Byte-Level & Signal Forensics Engine
 ==========================================================================================
-Pure local Python (PIL + NumPy + stdlib) deterministic forensics toolkit for AETHOS aethos-palamedes
+Pure local Python (PIL + NumPy + stdlib) deterministic forensics toolkit for AETHOS Judge-9B
 and LuminiaCode. Zero cloud egress, zero prompt-injection side effects.
 
 All untrusted strings extracted from files (EXIF, PNG chunks, binary ASCII, PCAP payloads)

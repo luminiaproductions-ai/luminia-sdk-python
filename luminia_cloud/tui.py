@@ -1,7 +1,7 @@
 """
 Luminia Cloud Commercial Terminal User Interface (TUI)
 ======================================================
-Commercial-grade developer interface for the Luminia AETHOS CLI.
+Commercial-grade developer interface for the Luminia AETHOS - NOVA CLI.
 
 Key Features:
 - Calm 4-line ``◈ Luminia`` header (eye_banner.render_header).
@@ -20,7 +20,7 @@ All behavioural logic (streaming, parsing, scrubbing, queueing, keys) stays here
 
 Strict Commercial OPSEC Standards:
 - Zero internal model, cluster, or proprietary infrastructure references.
-- Exclusive use of official commercial AETHOS tiers.
+- Exclusive use of official commercial AETHOS - NOVA tiers.
 - Free Preview Credit exclusively identified by proper badge.
 """
 
@@ -78,13 +78,13 @@ except ImportError:
 
     def resolve_model_id(name_or_alias: Optional[str] = None) -> str:
         if not name_or_alias:
-            return "aethos-palamedes"
+            return "aethos-nova"
         c = name_or_alias.strip().lower()
         if "low" in c:
-            return "aethos-cerberus"
+            return "aethos-nova-low"
         if "high" in c:
-            return "aethos-sovereign"
-        return "aethos-palamedes"
+            return "aethos-nova-high"
+        return "aethos-nova"
 
     get_model = None
 
@@ -209,7 +209,7 @@ class CommercialTUI:
         self.thoughts_mode: str = os.environ.get("LUMINIA_THOUGHTS_MODE", "full").strip().lower()
         if self.thoughts_mode not in self.THOUGHTS_MODES:
             self.thoughts_mode = "full"
-        self._last_model_id: str = "aethos-palamedes"
+        self._last_model_id: str = "aethos-nova"
         self._last_mode: str = "auto-edit"
 
     def _thought_kwargs(self, compact_lines: int = 0) -> Dict[str, Any]:
@@ -226,7 +226,7 @@ class CommercialTUI:
     def render_banner(
         self,
         animate: bool = False,
-        model_id: str = "aethos-palamedes",
+        model_id: str = "aethos-nova",
         mode: str = "auto-edit",
         account_info: Optional[dict[str, Any]] = None,
         git_branch: Optional[str] = None,
@@ -310,29 +310,29 @@ class CommercialTUI:
     ) -> Panel:
         """
         Print the calm one-line footer status line:
-            aethos-palamedes · auto-edit · €12.40 · ⎇ main · tools on            /help
+            aethos-nova · auto-edit · €12.40 · ⎇ main · tools on            /help
         Returns a hairline Panel wrapping the same line (not printed; contract return type).
         """
         # Map model identifier to its official commercial model id (tier names are no longer displayed)
         k_clean = str(model_key).lower()
         if "low" in k_clean:
-            model_id_disp = "aethos-cerberus"
+            model_id_disp = "aethos-nova-low"
         elif "high" in k_clean:
-            model_id_disp = "aethos-sovereign"
+            model_id_disp = "aethos-nova-high"
         elif "deepthink" in k_clean:
-            model_id_disp = "aethos-sovereign"
+            model_id_disp = "aethos-1.5-deepthink"
         elif "flash" in k_clean:
-            model_id_disp = "aethos-cerberus"
+            model_id_disp = "aethos-1.5-flash"
         elif "pro" in k_clean:
-            model_id_disp = "aethos-palamedes"
+            model_id_disp = "aethos-1.5-pro"
         elif "cerberus" in k_clean:
             model_id_disp = "aethos-cerberus"
         elif "synergie" in k_clean or "palamedes" in k_clean or "symbiosis" in k_clean or "raijin" in k_clean:
             model_id_disp = "aethos-palamedes"
         elif "apex" in k_clean or "daisanome" in k_clean:
-            model_id_disp = "aethos-sovereign"
+            model_id_disp = "aethos-apex"
         else:
-            model_id_disp = "aethos-palamedes"
+            model_id_disp = "aethos-nova"
 
         # Mode label (same ask / full-access / full-auto / auto-edit rules as before)
         mode_label = _th.normalize_mode(mode) if mode else "auto-edit"
@@ -430,10 +430,10 @@ class CommercialTUI:
         "session_memory", "read_session", "search_sessions", "list_sessions",
         "analyze_image", "view_image", "inspect_image", "vision_analyze", "ocr_image",
         "file_ops", "move_file", "copy_file", "rename_file", "blind_file_ops",
-        "consult_aethos_sovereign", "aethos-sovereign", "ask_aethos_sovereign", "cloud_oracle",
-        "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos", "consult_aethos_sovereign",
-        "dispatch_aethos_worker", "aethos_sovereign_exec", "aethos_worker", "aethos_sovereign_worker", "run_aethos_sovereign",
-        "verify_code_claim", "aethos_sovereign_verify_code", "verify_cve_code", "aethos_sovereign_audit_code", "verify_finding",
+        "consult_djipsik", "djipsik", "ask_djipsik", "cloud_oracle",
+        "ask_agy", "ask_argon", "ask_neon", "consult_agy", "consult_argon",
+        "dispatch_agy_worker", "neon_exec", "agy_worker", "neon_worker", "run_neon",
+        "verify_code_claim", "neon_verify_code", "verify_cve_code", "neon_audit_code", "verify_finding",
         "net_ops", "network_diag", "http_diff", "dns_diag", "tls_cert", "tcp_health", "local_net",
         "repo_map",
     }
@@ -466,8 +466,8 @@ class CommercialTUI:
     @staticmethod
     def _shorten_tool_path(raw_path: str, max_len: int = 52) -> str:
         p = str(raw_path or "").strip()
-        if p.startswith(str(Path.home()) + "/"):
-            p = "~/" + p[len(str(Path.home()) + "/"): ]
+        if p.startswith("/home/kali/"):
+            p = "~/" + p[len("/home/kali/"):]
         if len(p) > max_len:
             parts = [x for x in p.split("/") if x]
             if len(parts) >= 2:
@@ -1065,7 +1065,7 @@ class CommercialTUI:
         except Exception:
             pass
 
-        active_model = str(model_id or getattr(self, "_last_model_id", "aethos-palamedes") or "aethos-palamedes")
+        active_model = str(model_id or getattr(self, "_last_model_id", "aethos-nova") or "aethos-nova")
         active_mode = str(getattr(self, "_last_mode", "auto-edit") or "auto-edit")
         thoughts = str(getattr(self, "thoughts_mode", "full") or "full")
 
@@ -1947,7 +1947,7 @@ def format_long_horizon_status_bar(
     """Render a compact one-line long-horizon status bar.
 
     Shows step progress (``15/150``), per-organ dispatch counts derived from
-    the ``<size>b`` token in each organ name (``:5 :6 :2 :8``), and
+    the ``<size>b`` token in each organ name (``35B:5 27B:6 9B:2 4B:8``), and
     the number of open curiosity frontier leads.
     """
     step_idx = max(0, int(step_idx or 0))
@@ -2056,3 +2056,5 @@ def render_endocrine_hud_pill(board_or_state: Union[str, Path, Dict[str, Any]]) 
     if surfaces:
         pill += f" | surfaces:{','.join(surfaces)}"
     return pill
+
+

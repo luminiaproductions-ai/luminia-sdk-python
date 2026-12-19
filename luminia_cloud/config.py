@@ -1,7 +1,7 @@
 """
 Luminia Cloud Commercial Configuration & Tier Registry
 ======================================================
-Defines the official commercial AETHOS model tiers, credit top-up packs,
+Defines the official commercial AETHOS - NOVA model tiers, credit top-up packs,
 subscription tiers, and configuration management for the Luminia Cloud Public CLI.
 """
 
@@ -21,7 +21,7 @@ DEFAULT_CONFIG_DIR = Path.home() / ".luminia"
 DEFAULT_CONFIG_PATH = Path(os.environ.get("LUMINIA_CONFIG_PATH") or (DEFAULT_CONFIG_DIR / "config.json"))
 
 # Production endpoints & portal
-DEFAULT_BASE_URL = os.environ.get("LUMINIA_API_BASE", "https://api.luminiaproductions.com/v1").rstrip("/")
+DEFAULT_BASE_URL = "https://api.luminiaproductions.com"
 PORTAL_URL = "https://platform.luminiaproductions.com/portal.html"
 
 # Billing and credit labels
@@ -30,7 +30,7 @@ PREVIEW_CREDITS_LABEL = "300 Preview Credits"
 
 
 # =====================================================================
-# Commercial Model Tiers (AETHOS)
+# Commercial Model Tiers (AETHOS - NOVA)
 # =====================================================================
 @dataclass
 class CommercialModel:
@@ -52,51 +52,224 @@ class CommercialModel:
         return asdict(self)
 
 
-# Public product catalog
-MODEL_PALAMEDES = CommercialModel(
-    id="aethos-palamedes", name="AETHOS Palamedes", color="#26B5A8", icon="◈",
-    description="General-purpose reasoning and engineering", input_price_1m=1.50, output_price_1m=6.00,
+# Model Tier Definitions
+MODEL_LOW = CommercialModel(
+    id="aethos-nova-low",
+    name="AETHOS - NOVA (Low)",
+    color="#10b981",
+    icon="◈",
+    description="High-Velocity Tactical Sentinel & Instant Recon",
+    input_price_1m=0.50,
+    output_price_1m=1.50,
 )
+
+MODEL_NORMAL = CommercialModel(
+    id="aethos-nova",
+    name="AETHOS - NOVA (Normal)",
+    color="#3b82f6",
+    icon="🛡️",
+    description="AETHOS - NOVA · Flagship Dual-Core Autonomous Reasoning & Engineering Engine",
+    input_price_1m=2.50,
+    output_price_1m=10.00,
+)
+
+MODEL_HIGH = CommercialModel(
+    id="aethos-nova-high",
+    name="AETHOS - NOVA (High)",
+    color="#f59e0b",
+    icon="👑",
+    description="Deep Multi-Vector Reasoning & Red-Team Synthesis",
+    input_price_1m=8.00,
+    output_price_1m=28.00,
+)
+
+MODEL_NOVA = MODEL_NORMAL
+
+MODEL_15_PRO = CommercialModel(
+    id="aethos-1.5-pro",
+    name="AETHOS 1.5 Pro",
+    color="#8b5cf6",
+    icon="🧠",
+    description="Complex Multi-Modal Reasoning & Advanced Software Engineering",
+    input_price_1m=3.50,
+    output_price_1m=10.50,
+)
+
+MODEL_15_DEEPTHINK = CommercialModel(
+    id="aethos-1.5-deepthink",
+    name="AETHOS 1.5 DeepThink",
+    color="#ec4899",
+    icon="🔮",
+    description="Autonomous Deep Recursive Reasoning & Formal Verification",
+    input_price_1m=4.50,
+    output_price_1m=16.00,
+)
+
+MODEL_15_FLASH = CommercialModel(
+    id="aethos-1.5-flash",
+    name="AETHOS 1.5 Flash",
+    color="#06b6d4",
+    icon="◈",
+    description="Ultra-Low Latency High-Throughput Stream Reasoning",
+    input_price_1m=0.35,
+    output_price_1m=1.05,
+)
+
+MODEL_PALAMEDES_V1 = CommercialModel(
+    id="aethos-palamedes",
+    name="AETHOS - PALAMEDES",
+    color="#26B5A8",
+    icon="◈",
+    description="AETHOS - PALAMEDES · Full 4-Organ Bicameral 1-Brain (35B-A3B Shogun + 27B Forge + 9B Judge + 4B Scribe + Endocrine Hypothalamus)",
+    input_price_1m=1.50,
+    output_price_1m=6.00,
+)
+
 MODEL_CERBERUS = CommercialModel(
-    id="aethos-cerberus", name="AETHOS Cerberus", color="#f59e0b", icon="🐺",
-    description="Efficient analysis and automation", input_price_1m=0.40, output_price_1m=1.20,
+    id="aethos-cerberus",
+    name="AETHOS - CERBERUS",
+    color="#f59e0b",
+    icon="🐺",
+    description="AETHOS - CERBERUS · 3-Headed Small-Node Sovereign Engine (2x Judge-9B + 1x Scribe-4B + Endocrine Hypothalamus)",
+    input_price_1m=0.40,
+    output_price_1m=1.20,
 )
-MODEL_SOVEREIGN = CommercialModel(
-    id="aethos-sovereign", name="AETHOS Sovereign", color="#10b981", icon="👑",
-    description="Advanced multimodal reasoning and security engineering", input_price_1m=2.00, output_price_1m=8.00,
+
+MODEL_PALAMEDES_SYNERGIE = MODEL_PALAMEDES_V1
+MODEL_PALAMEDES_CERBERUS = MODEL_CERBERUS
+MODEL_SYMBIOSIS_V2 = MODEL_PALAMEDES_V1
+
+MODEL_FORGE_V5 = CommercialModel(
+    id="aethos-palamedes-forge-27b-v1",
+    name="AETHOS-PALAMEDES Forge-27B v1",
+    color="#f59e0b",
+    icon="◈",
+    description="Specialist Dense 16-Bit Code-Synthesis, Red-Team & Deep Vulnerability Engine",
+    input_price_1m=2.00,
+    output_price_1m=8.00,
 )
-MODEL_LOW = MODEL_CERBERUS
-MODEL_NORMAL = MODEL_PALAMEDES
-MODEL_HIGH = MODEL_SOVEREIGN
+
+MODEL_APEX = CommercialModel(
+    id="aethos-daisanome",
+    name="AETHOS Apex Sovereign",
+    color="#10b981",
+    icon="👑",
+    description="Sovereign Multimodal & Offensive Security Cluster (Node 4)",
+    input_price_1m=0.00,
+    output_price_1m=0.00,
+)
+
+# Canonical models dictionary
 CANONICAL_MODELS: dict[str, CommercialModel] = {
-    MODEL_PALAMEDES.id: MODEL_PALAMEDES,
-    MODEL_CERBERUS.id: MODEL_CERBERUS,
-    MODEL_SOVEREIGN.id: MODEL_SOVEREIGN,
+    "aethos-palamedes": MODEL_PALAMEDES_V1,
+    "aethos-palamedes-v1": MODEL_PALAMEDES_V1,
+    "aethos-cerberus": MODEL_CERBERUS,
+    "aethos-palamedes-synergie": MODEL_PALAMEDES_V1,
+    "aethos-palamedes-cerberus": MODEL_CERBERUS,
+    "aethos-nova-low": MODEL_LOW,
+    "aethos-nova": MODEL_NORMAL,
+    "aethos-nova-high": MODEL_HIGH,
+    "aethos-1.5-pro": MODEL_15_PRO,
+    "aethos-1.5-deepthink": MODEL_15_DEEPTHINK,
+    "aethos-1.5-flash": MODEL_15_FLASH,
+    "aethos-symbiosis-v2": MODEL_PALAMEDES_V1,
+    "aethos-palamedes-forge-27b-v1": MODEL_FORGE_V5,
+    "aethos-forge-27b-v5": MODEL_FORGE_V5,
+    "aethos-daisanome": MODEL_APEX,
 }
+
+# Alias resolution mapping
 MODEL_ALIASES: dict[str, str] = {
-    "palamedes": MODEL_PALAMEDES.id,
-    "cerberus": MODEL_CERBERUS.id,
-    "sovereign": MODEL_SOVEREIGN.id,
-    "low": MODEL_CERBERUS.id,
-    "normal": MODEL_PALAMEDES.id,
-    "high": MODEL_SOVEREIGN.id,
-    **{model_id: model_id for model_id in CANONICAL_MODELS},
+    "palamedes": "aethos-palamedes",
+    "aethos-palamedes": "aethos-palamedes",
+    "palamedes-v1": "aethos-palamedes",
+    "aethos-palamedes-v1": "aethos-palamedes",
+    "synergie": "aethos-palamedes",
+    "aethos-palamedes-synergie": "aethos-palamedes",
+    "cerberus": "aethos-cerberus",
+    "aethos-cerberus": "aethos-cerberus",
+    "aethos-palamedes-cerberus": "aethos-cerberus",
+    "low": "aethos-nova-low",
+    "aethos-nova-low": "aethos-nova-low",
+    "normal": "aethos-nova",
+    "nova": "aethos-nova",
+    "aethos-nova": "aethos-nova",
+    "high": "aethos-nova-high",
+    "aethos-nova-high": "aethos-nova-high",
+    "pro": "aethos-1.5-pro",
+    "1.5-pro": "aethos-1.5-pro",
+    "aethos-1.5-pro": "aethos-1.5-pro",
+    "deepthink": "aethos-1.5-deepthink",
+    "1.5-deepthink": "aethos-1.5-deepthink",
+    "aethos-1.5-deepthink": "aethos-1.5-deepthink",
+    "flash": "aethos-1.5-flash",
+    "1.5-flash": "aethos-1.5-flash",
+    "aethos-1.5-flash": "aethos-1.5-flash",
+    "symbiosis": "aethos-palamedes-v1",
+    "symbiosis-v2": "aethos-palamedes-v1",
+    "aethos-symbiosis-v2": "aethos-palamedes-v1",
+    "forge": "aethos-palamedes-forge-27b-v1",
+    "forge-v5": "aethos-palamedes-forge-27b-v1",
+    "aethos-forge-27b-v5": "aethos-palamedes-forge-27b-v1",
+    "aethos-palamedes-forge-27b-v1": "aethos-palamedes-forge-27b-v1",
+    "raijin": "aethos-palamedes-v1",
+    "apex": "aethos-daisanome",
+    "aethos-apex": "aethos-daisanome",
+    "daisanome": "aethos-daisanome",
+    "aethos-daisanome": "aethos-daisanome",
 }
-DEFAULT_MODEL_ID = MODEL_PALAMEDES.id
-COMMERCIAL_MODELS: dict[str, CommercialModel] = dict(CANONICAL_MODELS)
+
+DEFAULT_MODEL_ID = "aethos-palamedes-v1"
+
+# Commercial models dictionary accessible by canonical ID and alias
+COMMERCIAL_MODELS: dict[str, CommercialModel] = {
+    "aethos-palamedes": MODEL_PALAMEDES_V1,
+    "aethos-cerberus": MODEL_CERBERUS,
+    "aethos-palamedes-v1": MODEL_PALAMEDES_V1,
+    "aethos-palamedes-synergie": MODEL_PALAMEDES_V1,
+    "aethos-palamedes-cerberus": MODEL_CERBERUS,
+    "synergie": MODEL_PALAMEDES_V1,
+    "cerberus": MODEL_CERBERUS,
+    "palamedes": MODEL_PALAMEDES_V1,
+    "palamedes-v1": MODEL_PALAMEDES_V1,
+    "aethos-nova-low": MODEL_LOW,
+    "low": MODEL_LOW,
+    "aethos-nova": MODEL_NORMAL,
+    "normal": MODEL_NORMAL,
+    "nova": MODEL_NORMAL,
+    "aethos-nova-high": MODEL_HIGH,
+    "high": MODEL_HIGH,
+    "aethos-1.5-pro": MODEL_15_PRO,
+    "pro": MODEL_15_PRO,
+    "1.5-pro": MODEL_15_PRO,
+    "aethos-1.5-deepthink": MODEL_15_DEEPTHINK,
+    "deepthink": MODEL_15_DEEPTHINK,
+    "1.5-deepthink": MODEL_15_DEEPTHINK,
+    "aethos-1.5-flash": MODEL_15_FLASH,
+    "flash": MODEL_15_FLASH,
+    "1.5-flash": MODEL_15_FLASH,
+    "aethos-symbiosis-v2": MODEL_PALAMEDES_V1,
+    "symbiosis": MODEL_PALAMEDES_V1,
+    "aethos-palamedes-forge-27b-v1": MODEL_FORGE_V5,
+    "aethos-forge-27b-v5": MODEL_FORGE_V5,
+    "forge": MODEL_FORGE_V5,
+}
 
 
 def resolve_model_id(name_or_alias: Optional[str] = None) -> str:
-    """Resolve a supported public product name or alias to its canonical ID."""
-    candidate = str(name_or_alias or DEFAULT_MODEL_ID).strip().lower()
-    if candidate in MODEL_ALIASES:
-        return MODEL_ALIASES[candidate]
-    raise ValueError(f"Unknown public model identifier: {name_or_alias!r}")
+    """Resolve an alias or model identifier to its canonical AETHOS - NOVA model ID."""
+    if not name_or_alias:
+        return DEFAULT_MODEL_ID
+    cleaned = name_or_alias.strip().lower()
+    if cleaned.startswith("/"):
+        cleaned = cleaned[1:]
+    return MODEL_ALIASES.get(cleaned, cleaned)
 
 
 def get_model(name_or_alias: Optional[str] = None) -> CommercialModel:
-    """Return the public model catalog entry for an identifier or alias."""
-    return CANONICAL_MODELS[resolve_model_id(name_or_alias)]
+    """Retrieve the CommercialModel specification for a model ID or alias."""
+    model_id = resolve_model_id(name_or_alias)
+    return CANONICAL_MODELS.get(model_id, MODEL_NORMAL)
 
 
 # =====================================================================
@@ -227,7 +400,7 @@ class CommercialConfig:
         api_key: Optional[str] = None,
         session_token: Optional[str] = None,
         email: Optional[str] = None,
-        default_model: str = "aethos-palamedes",
+        default_model: str = "aethos-nova",
         base_url: Optional[str] = None,
         tools_enabled: bool = True,
         config_path: Optional[Union[Path, str]] = None,

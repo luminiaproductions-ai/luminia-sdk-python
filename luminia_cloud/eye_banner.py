@@ -50,7 +50,7 @@ def _wordmark() -> Text:
 
 
 def render_header(
-    model_id: str = "aethos-palamedes",
+    model_id: str = "aethos-nova",
     mode: str = "auto-edit",
     git_branch: Optional[str] = None,
     base_url: Optional[str] = None,
@@ -96,7 +96,7 @@ def render_luminia_banner_panel(
     edition: str = "commercial",
     version: str = "2.1",
     animate: bool = False,
-    model_id: str = "aethos-palamedes",
+    model_id: str = "aethos-nova",
     mode: str = "auto-edit",
     account_info: Optional[dict[str, Any]] = None,
     git_branch: Optional[str] = None,

@@ -1,38 +1,51 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "luminia-sdk"
+name = "luminia-aethos-cli"
 version = "3.0.0"
-authors = [{ name = "Luminia Productions", email = "dev@luminiaproductions.com" }]
-description = "Luminia Python SDK, public CLI, and security engineering tools"
+description = "LuminiaCode — Sovereign Agentic IDE, Subagent & Swarm Engine for AETHOS v3.0.0"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.9"
+license = { text = "Commercial Proprietary" }
+authors = [
+    { name = "Luminia Productions", email = "platform@luminiaproductions.com" }
+]
+keywords = ["luminia", "aethos", "nova", "security", "ai", "cli"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Security",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
-    "requests>=2.28.0",
     "rich>=13.0.0",
-    "httpx>=0.25.0",
-    "prompt-toolkit>=3.0.0",
-    "dnspython>=2.4.0",
-    "cryptography>=41.0.0",
-    "beautifulsoup4>=4.12.0",
-    "lxml>=4.9.0",
-    "numpy>=1.24.0",
-    "Pillow>=10.0.0",
-    "pypdf>=3.17.0",
-    "PyYAML>=6.0.0",
-    "mcp>=1.0.0",
-    "playwright>=1.40.0",
+    "requests>=2.28.0",
+    "prompt_toolkit>=3.0.0",
+    "pillow>=9.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
 ]
 
 [project.scripts]
 luminia = "luminia_cloud.cli:main"
-luminia-cloud = "luminia_cloud.cli:main"
+luminiacode = "luminia_cloud.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["luminia", "luminia.*", "luminia_cloud", "luminia_cloud.*"]
+include = ["luminia_cloud*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
+

@@ -776,7 +776,7 @@ class InteractivePTYShell:
 
         if status is None:
             footer_parts.append(
-                Text("◈ Live Stream · Type 'bg' + Enter (or Ctrl+B) in Input Bar below to push to background (/ps)", style="dim #6cb6c8")
+                Text("◈ Live Stream · Type 'bg' + Enter (or Ctrl+B) in Input Bar below to push to background (/ps)", style="dim #38bdf8")
             )
         if footer_parts:
             footer = Text("\n")

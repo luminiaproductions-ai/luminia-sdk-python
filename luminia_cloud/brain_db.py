@@ -25,7 +25,7 @@ class BrainSessionManager:
     def __init__(
         self,
         workspace: str = ".",
-        tier: str = "aethos-palamedes",
+        tier: str = "aethos-symbiosis",
         db_path: Optional[Path] = None,
         brain_base: Optional[Path] = None,
     ):
@@ -681,3 +681,5 @@ class BrainSessionManager:
 
 
 BrainDB = BrainSessionManager
+
+

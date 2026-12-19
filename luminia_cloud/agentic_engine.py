@@ -1,7 +1,7 @@
 """
 Luminia Cloud Commercial Agentic Coding & Tool-Execution Engine
 ==============================================================
-Commercial-Grade Autonomous Agentic Engine (AETHOS / Codex / aethos-palamedes Grade).
+Commercial-Grade Autonomous Agentic Engine (AGY / Codex / Claude-Code Grade).
 
 Components:
 - PermissionMode & PermissionGate: Three-tier permission model ('ask', 'auto-edit', 'full-auto').
@@ -175,20 +175,20 @@ class PermissionGate:
         "inspect_image",
         "vision_analyze",
         "ocr_image",
-        "consult_aethos_sovereign",
-        "aethos-sovereign",
-        "ask_aethos_sovereign",
+        "consult_djipsik",
+        "djipsik",
+        "ask_djipsik",
         "cloud_oracle",
-        "consult_aethos_palamedes",
-        "ask_aethos_palamedes",
-        "aethos-palamedes",
-        "aethos-palamedes",
-        "dispatch_aethos_palamedes",
-        "consult_aethos_palamedes",
-        "ask_aethos_palamedes",
-        "aethos-palamedes",
-        "aethos-palamedes",
-        "dispatch_aethos_palamedes",
+        "consult_qwen",
+        "ask_qwen",
+        "qwen",
+        "qwen_worker",
+        "dispatch_qwen",
+        "consult_glm",
+        "ask_glm",
+        "glm",
+        "glm_worker",
+        "dispatch_glm",
     }
 
     ORCHESTRATION_TOOLS: Set[str] = {
@@ -199,17 +199,17 @@ class PermissionGate:
         "send_message",
         "swarm",
         "mcp_call",
-        "ask_aethos",
-        "ask_aethos_sovereign",
-        "ask_aethos_sovereign",
-        "dispatch_aethos_worker",
-        "aethos_sovereign_exec",
-        "aethos_worker",
-        "aethos_sovereign_worker",
+        "ask_agy",
+        "ask_argon",
+        "ask_neon",
+        "dispatch_agy_worker",
+        "neon_exec",
+        "agy_worker",
+        "neon_worker",
         "verify_code_claim",
-        "aethos_sovereign_verify_code",
+        "neon_verify_code",
         "verify_cve_code",
-        "aethos_sovereign_audit_code",
+        "neon_audit_code",
         "verify_finding",
         "net_ops",
         "network_diag",
@@ -763,7 +763,7 @@ class UndoManager:
 
 
 # ==============================================================================
-# 4. REPO MAP BUILDER (Aider / aethos-palamedes Style Symbol Map)
+# 4. REPO MAP BUILDER (Aider / Claude-Code Style Symbol Map)
 # ==============================================================================
 
 class RepoMapBuilder:
@@ -1678,20 +1678,20 @@ class ToolLoopGuard:
         "subagent",
         "spawn_subagent",
         "delegate",
-        "consult_aethos_sovereign",
-        "aethos-sovereign",
-        "ask_aethos_sovereign",
+        "consult_djipsik",
+        "djipsik",
+        "ask_djipsik",
         "cloud_oracle",
-        "consult_aethos_palamedes",
-        "ask_aethos_palamedes",
-        "aethos-palamedes",
-        "aethos-palamedes",
-        "dispatch_aethos_palamedes",
-        "consult_aethos_palamedes",
-        "ask_aethos_palamedes",
-        "aethos-palamedes",
-        "aethos-palamedes",
-        "dispatch_aethos_palamedes",
+        "consult_qwen",
+        "ask_qwen",
+        "qwen",
+        "qwen_worker",
+        "dispatch_qwen",
+        "consult_glm",
+        "ask_glm",
+        "glm",
+        "glm_worker",
+        "dispatch_glm",
     }
     _SWARM_POLL_TOOLS: Set[str] = {
         "read_board",
@@ -1848,7 +1848,7 @@ class ToolLoopGuard:
         """Record execution outcome and return an abort reason if identical errors repeat."""
         canon = self.canonical_tool(tool_name)
         err_str = str(error or "")
-        if is_no_op or "DUPLICATE_WRITE_BLOCKED" in err_str or "already_up_to_date" in err_str:
+        if is_no_op or "NO_CHANGE" in err_str or "already_up_to_date" in err_str:
             success = False
             if not error:
                 error = "no_op_duplicate_mutation"
@@ -2007,7 +2007,7 @@ class AgenticEngine:
     Tool Execution, and AgenticSession.
     """
 
-    DEFAULT_SYSTEM_PROMPT = """You are an Autonomous Agentic Coding & Engineering Engine (Grade: AETHOS / Codex / aethos-palamedes).
+    DEFAULT_SYSTEM_PROMPT = """You are an Autonomous Agentic Coding & Engineering Engine (Grade: AGY / Codex / Claude-Code).
 You have direct access to tools to inspect, edit, build, and verify the codebase.
 
 AVAILABLE TOOLS:

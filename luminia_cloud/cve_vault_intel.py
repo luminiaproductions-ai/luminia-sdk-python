@@ -30,8 +30,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from .cve_vault import _discover_fts_table, _find_vault_db, _has_table, _normalize_ecosystem
 
 DEFAULT_PRIVATE_DB = Path(os.environ.get("LUMINIA_PRIVATE_FINDINGS_DB", "")) if os.environ.get("LUMINIA_PRIVATE_FINDINGS_DB") else (
-    (Path.home() / '.luminia/private_findings.sqlite')
-    if (Path.home() / '.luminia').is_dir()
+    Path("/home/kali/.luminia/private_findings.sqlite")
+    if Path("/home/kali/.luminia").is_dir()
     else Path.home() / ".luminia" / "private_findings.sqlite"
 )
 

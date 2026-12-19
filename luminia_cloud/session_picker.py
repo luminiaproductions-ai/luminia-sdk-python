@@ -44,7 +44,7 @@ PreviewLoader = Callable[[str], list]
 # Palette (truecolor, dark-mode friendly)
 _ACCENT = "\x1b[38;2;38;181;168m"   # #26B5A8
 _TEXT = "\x1b[38;2;226;232;240m"    # #e2e8f0
-_MUTED = "\x1b[38;2;100;116;139m"   # #
+_MUTED = "\x1b[38;2;100;116;139m"   # #64748b
 _SOFT = "\x1b[38;2;148;163;184m"    # #94a3b8
 _BOLD = "\x1b[1m"
 _RESET = "\x1b[0m"

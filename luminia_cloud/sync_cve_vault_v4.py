@@ -2,7 +2,7 @@
 """
 Luminia AETHOS — CVE Vault v4 (POLONIUM) Live Multi-Feed Sync Engine
 ====================================================================
-Upgrades `vuln_vault.sqlite` (and mirrors to `~/.cache/luminia/vuln_vault_mirror.sqlite`)
+Upgrades `hippocampus_mega_v3.sqlite` (and mirrors to `/dev/shm/ray_warp/hippocampus_vuln_vault.sqlite`)
 with 100% free, official, high-signal security intelligence feeds while keeping full backwards
 compatibility with the existing `vuln_hippocampus` FTS5 table:
 
@@ -36,8 +36,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-PRIMARY_DB = Path(os.environ.get("LUMINIA_CVE_VAULT_DB") or (Path.home() / ".cache" / "luminia" / "vuln_feeds_cache" / "vuln_vault.sqlite"))
-RAM_MIRROR_DB = Path(os.environ.get("LUMINIA_CVE_VAULT_MIRROR") or (Path.home() / ".cache" / "luminia" / "vuln_vault_mirror.sqlite"))
+PRIMARY_DB = Path("/home/kali/Desktop/Luminia-AETHOS/vuln_feeds_cache/hippocampus_mega_v3.sqlite")
+RAM_MIRROR_DB = Path("/dev/shm/ray_warp/hippocampus_vuln_vault.sqlite")
 TMP_DIR = Path("/tmp/cve_sync_v4")
 
 UA = {"User-Agent": "Luminia-AETHOS-CVE-Vault/4.0 (+https://luminiaproductions.com)"}

@@ -38,8 +38,8 @@ DEFAULT_REGISTRY_PATH = (
     Path(os.environ["LUMINIA_OPS_NODES_FILE"])
     if os.environ.get("LUMINIA_OPS_NODES_FILE")
     else (
-        (Path.home() / '.luminia/ops_nodes.json')
-        if (Path.home() / '.luminia').is_dir()
+        Path("/home/kali/.luminia/ops_nodes.json")
+        if Path("/home/kali/.luminia").is_dir()
         else Path.home() / ".luminia" / "ops_nodes.json"
     )
 )
@@ -68,7 +68,7 @@ def _save_registry(reg: Dict[str, Dict[str, Any]]) -> None:
 
 
 def _discover_ssh_config_aliases() -> List[str]:
-    cfg = (Path.home() / '.ssh/config') if (Path.home() / '.ssh/config').is_file() else (Path.home() / ".ssh" / "config")
+    cfg = Path("/home/kali/.ssh/config") if Path("/home/kali/.ssh/config").is_file() else (Path.home() / ".ssh" / "config")
     if not cfg.is_file():
         return []
     aliases: List[str] = []

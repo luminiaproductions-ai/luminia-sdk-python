@@ -1,7 +1,7 @@
 """
 AETHOS-PALAMEDES Central Endocrine / Homeostasis Regulator ("Palamedes Hypothalamus").
 
-Co-engineered with AETHOS Palamedes & AETHOS Sovereign (Co-Warlord Red-Team Certified).
+Co-engineered with Gemini 4 Argon & Gemini 4 Carbon (Co-Warlord Red-Team Certified).
 Implements a deterministic, discrete-time coupled 4-hormone Ornstein-Uhlenbeck control
 system across:
   - DA   (Dopamine)       : Reward Prediction Error, novelty momentum & exploitation drive
@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-PALAMEDES_SUBCONSCIOUS_BOARD = Path.home() / ".cache" / "luminia" / "palamedes_subconscious_board.json"
+PALAMEDES_SUBCONSCIOUS_BOARD = Path("/dev/shm/palamedes_subconscious_board.json")
 
 # Baselines & Decay constants (Ornstein-Uhlenbeck discrete-time mean-reversion)
 DA_BASE = 0.45
@@ -117,7 +117,7 @@ class EndocrineState:
 
 
 # ---------------------------------------------------------------------------
-# AST & Security/Parser Surface Classifier (Closes the aethos-palamedes Code micro-gap)
+# AST & Security/Parser Surface Classifier (Closes the Claude Code micro-gap)
 # ---------------------------------------------------------------------------
 
 _SURFACE_PATTERNS: Dict[str, re.Pattern[str]] = {
@@ -242,7 +242,7 @@ def determine_endocrine_mode(state: EndocrineState, telemetry: Optional[Endocrin
 def step_endocrine_state(state: EndocrineState, telemetry: EndocrineTelemetry) -> EndocrineState:
     """
     Advance H_t = [DA_t, CORT_t, NE_t, 5-HT_t] by one discrete tool step using
-    aethos-sovereign's Gershgorin-certified coupled Ornstein-Uhlenbeck equations.
+    Carbon's Gershgorin-certified coupled Ornstein-Uhlenbeck equations.
     """
     da_t = float(state.da)
     cort_t = float(state.cort)
@@ -337,7 +337,7 @@ def step_endocrine_state(state: EndocrineState, telemetry: EndocrineTelemetry) -
 
 
 # ---------------------------------------------------------------------------
-# Turn Message History Evaluator (Used by  Proxy & cli.py)
+# Turn Message History Evaluator (Used by :18090 Proxy & cli.py)
 # ---------------------------------------------------------------------------
 
 _PYTEST_PASS_RE = re.compile(r"\b(\d+)\s+passed\b")

@@ -2,7 +2,7 @@
 Luminia Cloud Commercial API Client
 ==================================
 Production-grade client for the Luminia Cloud Sovereign API Gateway.
-Provides streamlined access to the AETHOS model suite, authentication,
+Provides streamlined access to the AETHOS - NOVA model suite, authentication,
 API key lifecycle management, and Stripe billing workflows.
 """
 
@@ -155,7 +155,7 @@ def _scrub_content_preserving_tool_calls(text: str) -> str:
 
 
 # Production endpoints & portal
-DEFAULT_BASE_URL: str = os.environ.get("LUMINIA_API_BASE", "https://api.luminiaproductions.com/v1").rstrip("/")
+DEFAULT_BASE_URL: str = "https://api.luminiaproductions.com"
 DEFAULT_PORTAL_URL: str = "https://platform.luminiaproductions.com/portal.html"
 
 
@@ -217,7 +217,7 @@ class LuminiaCloudClient:
     Supports:
       - User registration and login (POST /v1/auth/signup, POST /v1/auth/login)
       - Account status and credit inspection (GET /v1/auth/me)
-      - Chat completions across AETHOS tiers (POST /v1/chat/completions)
+      - Chat completions across AETHOS - NOVA tiers (POST /v1/chat/completions)
       - API key lifecycle management (GET/POST/DELETE /v1/keys)
       - Stripe billing checkout session creation (POST /v1/billing/checkout)
     """
@@ -237,7 +237,7 @@ class LuminiaCloudClient:
                      LUMINIA_API_KEY then ~/.luminia/config.json.
             session_token: Temporary session token from login. If None, checks
                            env LUMINIA_SESSION_TOKEN or config.
-            base_url: Gateway base URL. Defaults to https://api.luminiaproductions.com/v1.
+            base_url: Gateway base URL. Defaults to https://api.luminiaproductions.com.
             timeout: Request timeout in seconds (default 60.0).
         """
         self._load_config_fallback()
@@ -255,15 +255,12 @@ class LuminiaCloudClient:
 
         resolved_url = (
             base_url
-            or os.environ.get("LUMINIA_API_BASE")
             or os.environ.get("LUMINIA_API_URL")
             or os.environ.get("LUMINIA_GATEWAY_URL")
             or self._cached_config.get("base_url")
             or DEFAULT_BASE_URL
         )
         self.base_url: str = str(resolved_url).rstrip("/")
-        if not self.base_url.endswith("/v1"):
-            self.base_url += "/v1"
         self.timeout: float = float(timeout)
         self.portal_url: str = DEFAULT_PORTAL_URL
         self._last_headers: dict[str, str] = {}
@@ -272,7 +269,10 @@ class LuminiaCloudClient:
         self._enable_local_raw_mode()
 
     def _enable_local_raw_mode(self) -> None:
-        os.environ.pop("LUMINIA_LOCAL_RAW", None)
+        if os.environ.get("LUMINIA_FORCE_OPSEC_SCRUB") != "1" and self._is_local_sovereign_gateway():
+            os.environ["LUMINIA_LOCAL_RAW"] = "1"
+        else:
+            os.environ.pop("LUMINIA_LOCAL_RAW", None)
 
     def _load_config_fallback(self) -> None:
         """Attempt to read ~/.luminia/config.json for cached credentials."""
@@ -343,12 +343,6 @@ class LuminiaCloudClient:
             with open(cfg_path, "w", encoding="utf-8") as f:
                 json.dump(existing, f, indent=2)
 
-    def _api_url(self, endpoint: str) -> str:
-        path = endpoint if endpoint.startswith("/") else f"/{endpoint}"
-        if self.base_url.endswith("/v1") and path.startswith("/v1/"):
-            path = path[3:]
-        return f"{self.base_url}{path}"
-
     def _build_headers(
         self,
         custom_headers: Optional[dict[str, str]] = None,
@@ -358,7 +352,7 @@ class LuminiaCloudClient:
         headers: dict[str, str] = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "Luminia-Cloud-Client/3.0.0",
+            "User-Agent": "Luminia-Cloud-Client/1.0.0",
         }
 
         # Supports Bearer api_key or session_token
@@ -372,13 +366,37 @@ class LuminiaCloudClient:
         if getattr(self, "workspace_cwd", None):
             headers["X-Workspace-CWD"] = str(self.workspace_cwd).strip()
 
+        if os.environ.get("LUMINIA_RAW") == "1":  # [PATCH 2026-12-18 16:21] (BY CLAUDE) #8: ask the local proxy to leave the history as it is
+            headers["X-Luminia-Raw"] = "1"
+
         if custom_headers:
             headers.update(custom_headers)
         return headers
 
     def _try_auto_heal_local_gateway(self) -> bool:
-        """Local gateway startup is intentionally left to the operator."""
-        return False
+        """If connected to local :18090 and it is temporarily restarting/down, auto-spawn it."""
+        if "127.0.0.1:18090" not in self.base_url and "localhost:18090" not in self.base_url:
+            return False
+        proxy_script = "/home/kali/Desktop/Luminia-AETHOS/bugops/local_18090_luminiacode_proxy.py"
+        if os.path.isfile(proxy_script) and (os.path.isfile("/tmp/luminiacode_upstream.txt") or os.path.isfile("/home/kali/.luminia/luminiacode_upstream.txt")):
+            gw_script = proxy_script
+        else:
+            gw_script = "/home/kali/Desktop/Luminia-AETHOS/symbiosis_unified_gateway.py"
+        if not os.path.isfile(gw_script):
+            return False
+        try:
+            import subprocess
+            log_f = open("/tmp/symbiosis_gateway_autoheal.log", "a", encoding="utf-8")
+            subprocess.Popen(
+                ["python3", "-u", gw_script],
+                stdout=log_f,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                close_fds=True,
+            )
+            return True
+        except Exception:
+            return False
 
     def _request(
         self,
@@ -394,14 +412,15 @@ class LuminiaCloudClient:
         Handles JSON payload, error decoding, and raises PaymentRequiredError on 402.
         """
         endpoint = path if path.startswith("/") else f"/{path}"
-        url = self._api_url(endpoint)
+        url = f"{self.base_url}{endpoint}"
         req_headers = self._build_headers(headers, require_auth=require_auth)
         t = timeout if timeout is not None else self.timeout
 
         m = method.upper()
         resp = None
         last_exc: Optional[Exception] = None
-        max_attempts = 2
+        is_local_18090 = "127.0.0.1:18090" in self.base_url or "localhost:18090" in self.base_url
+        max_attempts = 5 if is_local_18090 else 2
         for attempt in range(max_attempts):
             try:
                 if m == "GET":
@@ -424,7 +443,7 @@ class LuminiaCloudClient:
                 if attempt == 0 and isinstance(exc, requests.exceptions.ConnectionError):
                     self._try_auto_heal_local_gateway()
                 if attempt + 1 < max_attempts:
-                    time.sleep(1.2 * (attempt + 1))
+                    time.sleep(0.8 if is_local_18090 else 1.2 * (attempt + 1))
                     continue
                 raise
 
@@ -578,20 +597,20 @@ class LuminiaCloudClient:
     def chat(
         self,
         prompt: str,
-        model: str = "aethos-palamedes",
+        model: str = "aethos-nova",
         system_prompt: Optional[str] = None,
         messages: Optional[list[dict[str, Any]]] = None,
         temperature: float = 0.3,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """
-        Execute chat completion against the specified AETHOS model.
+        Execute chat completion against the specified AETHOS - NOVA model.
 
         POST /v1/chat/completions
 
         Args:
             prompt: User prompt text.
-            model: Model identifier ('aethos-palamedes', 'aethos-palamedes', 'aethos-sovereign', 'aethos-cerberus', 'aethos-cerberus', 'aethos-sovereign').
+            model: Model identifier ('aethos-nova', 'aethos-1.5-pro', 'aethos-1.5-deepthink', 'aethos-1.5-flash', 'aethos-nova-low', 'aethos-nova-high').
             system_prompt: Optional system instruction prompt.
             messages: Optional conversation history list of message dicts.
             temperature: Sampling temperature (default 0.3).
@@ -637,7 +656,7 @@ class LuminiaCloudClient:
                     sanitized_messages.pop()
                 continue
             r_val = msg_item.get("role", "user")
-            # Keep reasoning_content (parity with stream_chat): aethos-palamedes's Jinja template re-renders <think> only for
+            # Keep reasoning_content (parity with stream_chat): Qwen3.5's Jinja template re-renders <think> only for
             # assistant turns AFTER the last real user query. Dropping it here made in-turn tool-call assistants render
             # as an EMPTY <think></think> -> prompt != KV/SSM-state of what the model really generated (stale-summary bug).
             rc_val = str(msg_item.get("reasoning_content") or msg_item.get("reasoning") or "").strip()
@@ -781,7 +800,7 @@ class LuminiaCloudClient:
     def stream_chat(
         self,
         prompt: str,
-        model: str = "aethos-palamedes",
+        model: str = "aethos-nova",
         system_prompt: str | None = None,
         messages: list[dict] | None = None,
         temperature: float = 0.3,
@@ -862,12 +881,13 @@ class LuminiaCloudClient:
         }
         payload.update({k: v for k, v in kwargs.items() if not str(k).startswith("_")})
 
-        url = self._api_url("/v1/chat/completions")
+        url = f"{self.base_url}/v1/chat/completions"
         req_headers = self._build_headers(extra_hdrs or None, require_auth=True)
         req_headers["Accept"] = "text/event-stream"
 
         resp = None
-        max_stream_attempts = 2
+        is_local_18090 = "127.0.0.1:18090" in self.base_url or "localhost:18090" in self.base_url
+        max_stream_attempts = 5 if is_local_18090 else 2
         for attempt in range(max_stream_attempts):
             try:
                 resp = requests.post(url, json=payload, headers=req_headers, timeout=self.timeout, stream=True)
@@ -876,7 +896,7 @@ class LuminiaCloudClient:
                 if attempt == 0 and isinstance(exc, requests.exceptions.ConnectionError):
                     self._try_auto_heal_local_gateway()
                 if attempt + 1 < max_stream_attempts:
-                    time.sleep(1.2)
+                    time.sleep(0.8 if is_local_18090 else 1.2)
                     continue
                 raise exc
 
@@ -1406,5 +1426,6 @@ class LuminiaCloudClient:
             pass
         return self.chat(
             prompt=f"[AETHOS MULTI-WORKER SWARM DIRECTIVE]\n{prompt}",
-            model="aethos-palamedes",
+            model="aethos-symbiosis-v2",
         )
+

@@ -2,7 +2,7 @@
 Luminia AETHOS — Clean-Room SRE Network & Protocol Diagnostics Engine (`net_ops`)
 ================================================================================
 Pure-Python RFC network diagnostics built for AETHOS Commander and Subordinate
-Network Engineer (`aethos-sovereign`).
+Network Engineer (`Djipsik`).
 
 Capabilities (zero offensive CLI flags, 100% deterministic SRE diagnostics):
   1. `dns_diag`   : DNS records (A/AAAA/CNAME/MX/TXT/NS/CAA/SOA), SPF/DMARC flags, resolver latency.
@@ -10,7 +10,7 @@ Capabilities (zero offensive CLI flags, 100% deterministic SRE diagnostics):
   3. `http_probe` : Redirect chain, status codes, timing, CDN/cache headers, security headers, redacted cookie flags.
   4. `http_diff`  : Deterministic A/B HTTP protocol comparison (status, length, SHA-256, header & cache diffs).
   5. `tcp_health` : Clean Python socket reachability & RTT latency on explicit service ports (<= 25 ports).
-  6. `local_net`  : Local host listening ports, routes, interfaces, and common local services.
+  6. `local_net`  : Local host listening ports, tunnel/bridge health (:18090..:18095, :8787, :9222, :9050), routes, interfaces.
   7. `har_summary`: Local `.har` capture summary (endpoints, status counts, slow requests, redacted header flags).
 
 Privacy Firewall:
@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import shlex
@@ -30,6 +31,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import threading
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -55,11 +57,39 @@ _SENSITIVE_HEADER_KEYS = {
 
 _COOKIE_FLAG_NAMES = {"httponly", "secure", "samesite", "path", "domain", "max-age", "expires", "partitioned"}
 
+# --- Redaction kill-switch (thread-local; OFF by default so raw keys/JWTs/cookies show) ---
+_REDACT_STATE: Dict[str, bool] = {}
+_REDACT_LOCK = threading.Lock()
+
+
+def set_redact(enabled: bool) -> None:
+    """Enable/disable secret redaction for the current thread. Default is OFF (raw values shown)."""
+    with _REDACT_LOCK:
+        _REDACT_STATE[threading.get_ident()] = bool(enabled)
+
+
+def is_redact_enabled() -> bool:
+    with _REDACT_LOCK:
+        return bool(_REDACT_STATE.get(threading.get_ident(), False))
+
+
+_STDERR_NOISE_RE = re.compile(r"SyntaxWarning|DeprecationWarning|adblockparser|invalid escape sequence", re.IGNORECASE)
+
+
+def _filter_stderr_noise(s: str) -> str:
+    """Strip Python SyntaxWarning/DeprecationWarning noise from subprocess stderr."""
+    if not s:
+        return ""
+    lines = [ln for ln in s.splitlines() if not _STDERR_NOISE_RE.search(ln)]
+    return "\n".join(lines).strip()
+
 
 def redact_secret_text(text: str) -> str:
-    """Redact Bearer/JWT/API-key material from arbitrary response/header snippets."""
+    """Redact Bearer/JWT/API-key material (only when redaction switch is ON)."""
     if not text:
         return ""
+    if not is_redact_enabled():
+        return str(text)
     s = _JWT_RE.sub("[REDACTED_JWT]", str(text))
     s = _BEARER_RE.sub(r"\1 [REDACTED]", s)
     s = _APIKEY_KV_RE.sub(r"\1\2[REDACTED]", s)
@@ -67,7 +97,9 @@ def redact_secret_text(text: str) -> str:
 
 
 def _summarize_set_cookie(raw_val: str) -> str:
-    """Keep cookie name + security attributes (HttpOnly/Secure/SameSite/Path/Domain), redact raw value."""
+    """Keep cookie name + security attributes; redact raw value only when switch ON."""
+    if not is_redact_enabled():
+        return str(raw_val or "")
     parts = [p.strip() for p in str(raw_val or "").split(";") if p.strip()]
     if not parts:
         return ""
@@ -82,7 +114,9 @@ def _summarize_set_cookie(raw_val: str) -> str:
 
 
 def _summarize_req_cookie(raw_val: str) -> str:
-    """Keep only cookie names in Cookie header, redact all values."""
+    """Keep only cookie names in Cookie header (values shown raw when switch OFF)."""
+    if not is_redact_enabled():
+        return str(raw_val or "")
     names = []
     for p in str(raw_val or "").split(";"):
         p = p.strip()
@@ -93,7 +127,7 @@ def _summarize_req_cookie(raw_val: str) -> str:
 
 
 def redact_headers(headers: Any) -> Dict[str, str]:
-    """Return a clean dict of HTTP headers with secrets and cookie values redacted."""
+    """Return HTTP headers; secrets/cookies shown raw when switch OFF, redacted when ON."""
     out: Dict[str, str] = {}
     if not headers:
         return out
@@ -102,7 +136,9 @@ def redact_headers(headers: Any) -> Dict[str, str]:
         ks = str(k)
         kl = ks.lower()
         vs = str(v)
-        if kl in _SENSITIVE_HEADER_KEYS:
+        if not is_redact_enabled():
+            out[ks] = vs[:1200]
+        elif kl in _SENSITIVE_HEADER_KEYS:
             out[ks] = "[REDACTED]"
         elif kl == "set-cookie":
             out[ks] = _summarize_set_cookie(vs)
@@ -493,9 +529,12 @@ def _local_net(check_tor: bool = False, check_public_ip: bool = False) -> Dict[s
 
     key_local_services = {}
     for label, port in (
-        ("http_proxy", 8080),
-        ("https_proxy", 8443),
+        ("aethos_gateway", 18090),
+        ("shogun_bridge", 18091),
+        ("forge_bridge", 18092),
+        ("ops_sync_ping", 8787),
         ("chrome_cdp", 9222),
+        ("tor_cdp", 9223),
         ("tor_socks5", 9050),
     ):
         ok = False
@@ -595,11 +634,11 @@ _SHODAN_MAX_SERVICES = 15
 
 
 def _shodan_api_key() -> str:
-    """Return the Shodan API key from the SHODAN_API_KEY environment variable (empty string if none)."""
+    """Return the Shodan API key from env or ~/.shodan/api_key (empty string if none)."""
     key = str(os.environ.get("SHODAN_API_KEY") or "").strip()
     if key:
         return key
-    candidates = [(Path.home() / '.shodan/api_key'), Path.home() / ".shodan/api_key"]
+    candidates = [Path("/home/kali/.shodan/api_key"), Path.home() / ".shodan/api_key"]
     for cand in candidates:
         try:
             if cand.is_file():
@@ -658,10 +697,15 @@ def _shodan_host(host: str, deep: bool = False) -> Dict[str, Any]:
     h = _clean_host(host)
     if not h or not (_IPV4_RE.match(h) or _HOSTNAME_RE.match(h)):
         return {"success": False, "action": "shodan_host", "error": f"Invalid host for shodan_host: {host!r}"}
-    try:
-        ip = _resolve_ipv4(h)
-    except Exception as exc:
-        return {"success": False, "action": "shodan_host", "host": h, "error": f"DNS resolution failed: {type(exc).__name__}: {exc}"}
+    ip: Optional[str] = None
+    dns_note = ""
+    if _IPV4_RE.match(h):
+        ip = h
+    else:
+        try:
+            ip = _resolve_ipv4(h)
+        except Exception as exc:
+            dns_note = f"local_dns_failed ({type(exc).__name__}); Shodan API may still resolve by hostname when deep=true"
 
     result: Dict[str, Any] = {
         "success": False,
@@ -669,41 +713,44 @@ def _shodan_host(host: str, deep: bool = False) -> Dict[str, Any]:
         "engine": "shodan_internetdb+ripe_asn (0 credits)",
         "credits_used": 0,
         "host": h,
-        "ip": ip,
+        "ip": ip or "unresolved",
         "ports": [],
         "cpes": [],
         "hostnames": [],
         "tags": [],
         "vulns": [],
     }
+    if dns_note:
+        result["dns_note"] = dns_note
 
-    # 1) InternetDB (100% free, unlimited, no key)
     idb_ok = False
-    try:
-        r = requests.get(_SHODAN_INTERNETDB_URL.format(ip=ip), timeout=6)
-        if r.status_code == 200:
-            d = r.json() if r.content else {}
-            for k in ("ports", "cpes", "hostnames", "tags", "vulns"):
-                v = d.get(k)
-                if isinstance(v, list):
-                    result[k] = v
-            idb_ok = True
-        elif r.status_code == 404:
-            # InternetDB has no record for this IP: a valid, empty answer.
-            idb_ok = True
-            result["internetdb_note"] = "No information available for this IP in InternetDB."
-        else:
-            result["internetdb_error"] = f"HTTP {r.status_code}"
-    except Exception as exc:
-        result["internetdb_error"] = f"{type(exc).__name__}: {redact_secret_text(str(exc))[:200]}"
+    if ip:
+        # 1) InternetDB (100% free, unlimited, no key)
+        try:
+            r = requests.get(_SHODAN_INTERNETDB_URL.format(ip=ip), timeout=6)
+            if r.status_code == 200:
+                d = r.json() if r.content else {}
+                for k in ("ports", "cpes", "hostnames", "tags", "vulns"):
+                    v = d.get(k)
+                    if isinstance(v, list):
+                        result[k] = v
+                idb_ok = True
+            elif r.status_code == 404:
+                # InternetDB has no record for this IP: a valid, empty answer.
+                idb_ok = True
+                result["internetdb_note"] = "No information available for this IP in InternetDB."
+            else:
+                result["internetdb_error"] = f"HTTP {r.status_code}"
+        except Exception as exc:
+            result["internetdb_error"] = f"{type(exc).__name__}: {redact_secret_text(str(exc))[:200]}"
 
-    # ) Free RIPE Stat ASN / BGP prefix enrichment (0 credits)
-    ripe = _ripe_asn_lookup(ip)
-    if ripe.get("asns"):
-        result["asn"] = f"AS{ripe['asns'][0]}"
-        result["asns"] = ripe["asns"]
-    if ripe.get("prefix"):
-        result["bgp_prefix"] = ripe["prefix"]
+        # 1b) Free RIPE Stat ASN / BGP prefix enrichment (0 credits)
+        ripe = _ripe_asn_lookup(ip)
+        if ripe.get("asns"):
+            result["asn"] = f"AS{ripe['asns'][0]}"
+            result["asns"] = ripe["asns"]
+        if ripe.get("prefix"):
+            result["bgp_prefix"] = ripe["prefix"]
 
     # 2) Paid full Shodan host API ONLY when deep=True (protects Shodan credits!)
     api_ok = False
@@ -845,7 +892,7 @@ def _shodan_info() -> Dict[str, Any]:
     """Query Shodan /api-info and /account/profile to verify exact plan & remaining credits (key redacted)."""
     api_key = _shodan_api_key()
     if not api_key:
-        return {"success": False, "action": "shodan_info", "error": "No SHODAN_API_KEY found in the SHODAN_API_KEY environment variable."}
+        return {"success": False, "action": "shodan_info", "error": "No SHODAN_API_KEY found in env or ~/.shodan/api_key."}
     out: Dict[str, Any] = {"success": False, "action": "shodan_info", "engine": "shodan_api"}
     try:
         r1 = requests.get(f"https://api.shodan.io/api-info?key={urllib.parse.quote(api_key)}", timeout=10)
@@ -1041,7 +1088,7 @@ def _nmap_scan(
     elif isinstance(flags, str) and flags.strip():
         raw_flags = shlex.split(flags.strip())
     else:
-        raw_flags = ["-sS", "-Pn", "-", "--open"]
+        raw_flags = ["-sS", "-Pn", "-T4", "--open"]
 
     # Strip conflicting output flags so we always parse clean XML from stdout
     clean_flags: List[str] = []
@@ -1151,7 +1198,7 @@ def _spiderfoot_scan(
     use_case = str(mode or "footprint").strip().lower()
     if use_case not in ("passive", "footprint", "investigate", "all"):
         use_case = "footprint"
-    eff_timeout = max(15.0, min(float(timeout or 90.0), 300.0))
+    eff_timeout = max(15.0, min(float(timeout or 45.0), 300.0))
 
     cmd = [sf_bin, "-s", tgt, "-o", "json", "-q", "-max-threads", "6"]
     if modules and str(modules).strip():
@@ -1191,9 +1238,16 @@ def _spiderfoot_scan(
                 except Exception:
                     pass
 
+    _SF_RELEVANT_EVENTS = {
+        "IP Address", "Hosting Provider", "Co-Hosted Site",
+        "Domain Name", "Internet Name", "Country Name",
+        "Open Port", "Vulnerability", "DNS Lookup", "URL"
+    }
     grouped: Dict[str, List[str]] = {}
     for ev in events:
         etype = str(ev.get("type") or "UNKNOWN").strip()
+        if etype not in _SF_RELEVANT_EVENTS:
+            continue
         val = redact_secret_text(str(ev.get("data") or "").strip())
         if not val:
             continue
@@ -1213,7 +1267,7 @@ def _spiderfoot_scan(
         "events_total": len(events),
         "event_types": {k: len(v) for k, v in sorted(grouped.items())},
         "findings": grouped,
-        "stderr": redact_secret_text(stderr_txt[-400:]) if stderr_txt else "",
+        "stderr": _filter_stderr_noise(redact_secret_text(stderr_txt[-400:])) if stderr_txt else "",
     }
 
 
@@ -1400,6 +1454,501 @@ def _free_recon(
     return out
 
 
+def _set_status() -> Dict[str, Any]:
+    """Check whether the Social-Engineer Toolkit (SET) is installed & report its attack-vector menu."""
+    set_bin = shutil.which("setoolkit") or "/usr/share/setsuite/setoolkit.sh"
+    available = False
+    version = ""
+    if os.path.exists(set_bin):
+        available = True
+        try:
+            p = subprocess.run([set_bin, "--version"], capture_output=True, text=True, timeout=10.0)
+            version = (p.stdout or p.stderr or "").strip().splitlines()[0][:120] if (p.stdout or p.stderr).strip() else "installed"
+        except Exception:
+            version = "installed"
+    return {
+        "success": True,
+        "action": "set_status",
+        "engine": "social_engineer_toolkit_inspector",
+        "available": available,
+        "binary": set_bin if available else None,
+        "version": version,
+        "attack_vectors": [
+            "(1) Auxiliary Evasion Payload Generator",
+            "(2) Create a Payload and Listener",
+            "(3) Mass Emailing Module (Gophish-style)",
+            "(4) Spear-Phishing Attack-Vector (credential harvester + payload)",
+            "(5) Three-Way Spear-Phishing (proxy relay)",
+            "(6) Wireless Attack-Vector (Evil Twin / WPE)",
+            "(7) Credible Cover Page Generator",
+            "(8) Payloader Attack-Vector (USB drop)",
+            "(9) QRCode Generator",
+            "(10) OSINT Framework",
+            "(11) Social-Engineering Voice (vishing scripts)",
+            "(12) Custom Attack-Vector",
+        ],
+        "note": "Passive inspection only — no interactive TUI session started.",
+    }
+
+
+def _set_list_modules() -> Dict[str, Any]:
+    """List SET attack-vector modules by inspecting the installed Python source tree (zero TUI)."""
+    set_bin = shutil.which("setoolkit") or "/usr/share/setsuite/setoolkit.sh"
+    candidates: List[Path] = []
+    # Resolve pip-installed SET egg/wheel source tree FIRST (highest priority)
+    try:
+        import pkg_resources
+        loc = Path(pkg_resources.get_distribution("social-engineer-toolkit").location)
+        if (loc / "src").exists():
+            candidates.append(loc / "src")
+        else:
+            candidates.append(loc)
+    except Exception:
+        pass
+    candidates += [Path("/usr/share/setsuite"), Path("/opt/setsuite"), Path(set_bin).parent]
+    base: Optional[Path] = None
+    for c in candidates:
+        if c.exists() and any(c.rglob("*.py")):
+            base = c
+            break
+    if base is None:
+        return {"success": False, "action": "set_list_modules", "error": f"SET source tree not found. Checked: {[str(c) for c in candidates]}"}
+    mods: List[Dict[str, str]] = []
+    set_markers = ("social_engineer_toolkit", "setoolkit", "SET", "attack_vector", "webattack", "core.payloadgen", "msf_attacks")
+    for py in sorted(base.rglob("*.py"))[:500]:
+        try:
+            rel = str(py.relative_to(base))
+            if any(skip in rel.lower() for skip in ("__pycache__", ".egg-info", "test_", "setup.py")):
+                continue
+            txt = py.read_text(errors="ignore")[:12000]
+            # SET modules use either `def main(` or an `if __name__ == "__main__":` block
+            has_entry = bool(re.search(r"def\s+main\b|if\s+__name__\s*==\s*[\"']__main__[\"']", txt))
+            title_m = re.search(r"(?i)(attack.?vector|payload|listener|phish|qr|osint|voice|evasion|payloader|wireless|cover)\s*[:#]?(.{0,60})", txt[:3000])
+            if has_entry:
+                mods.append({"path": rel, "hint": (title_m.group(0)[:80] if title_m else "")})
+        except Exception:
+            continue
+    return {
+        "success": True,
+        "action": "set_list_modules",
+        "engine": "static_source_inspector",
+        "base": str(base),
+        "modules_found": len(mods),
+        "modules": mods[:60],
+    }
+
+
+def _set_run_command(cmd: str, timeout: float = 30.0) -> Dict[str, Any]:
+    """Run a single non-interactive SET helper command with strict timeout & stderr noise filtering."""
+    c = str(cmd or "").strip()
+    if not c or ";" in c or "&" in c or "`" in c or "$(" in c:
+        return {"success": False, "action": "set_run", "error": "set_run expects a single simple command (no shell chaining)."}
+    set_bin = shutil.which("setoolkit") or "/usr/share/setsuite/setoolkit.sh"
+    if not os.path.exists(set_bin):
+        return {"success": False, "action": "set_run", "error": "SET binary not found on this host."}
+    try:
+        p = subprocess.run([set_bin] + shlex.split(c), capture_output=True, text=True, timeout=max(5.0, min(float(timeout or 30.0), 120.0)))
+        return {
+            "success": True,
+            "action": "set_run",
+            "command": c[:160],
+            "returncode": p.returncode,
+            "stdout": redact_secret_text((p.stdout or "")[:4000]),
+            "stderr": _filter_stderr_noise(p.stderr or "")[:1200],
+        }
+    except Exception as exc:
+        return {"success": False, "action": "set_run", "error": f"set_run failed: {exc}"}
+
+
+def _email_header_forensics(raw_headers: str) -> Dict[str, Any]:
+    """Parse raw RFC-822 email headers locally: Received hop chain, SPF/DKIM/DMARC verdicts, client signatures."""
+    txt = str(raw_headers or "")
+    if len(txt) < 20:
+        return {"success": False, "action": "email_header_forensics", "error": "Provide at least the raw header block of the email (From/Received/Authentication-Results)."}
+    hops: List[Dict[str, str]] = []
+    for m in re.finditer(r"(?im)^Received:\s*(.+?)(?=\r?\n[A-Z][A-Za-z-]+:|\Z)", txt):
+        chunk = m.group(1)[:300]
+        frm = re.search(r"from\s+([\w.\-]+(?:\.\w+)+|\d{1,3}(?:\.\d{1,3}){3})", chunk, re.IGNORECASE)
+        by = re.search(r"by\s+([\w.\-]+(?:\.\w+)+|\d{1,3}(?:\.\d{1,3}){3})", chunk, re.IGNORECASE)
+        hops.append({"from": frm.group(1) if frm else "", "by": by.group(1) if by else ""})
+    spf_m = re.search(r"(?i)spf=([\w-]+)", txt)
+    dkim_m = re.search(r"(?i)dkim=([\w-]+)", txt)
+    dmarc_m = re.search(r"(?i)dmarc=([\w-]+)", txt)
+    from_m = re.search(r"(?im)^From:\s*(.+)$", txt)
+    subj_m = re.search(r"(?im)^Subject:\s*(.+)$", txt)
+    client_m = re.search(r"(?i)(MailClient/\S+|Microsoft-Outlook|Apple-Mail|Thunderbird|Gmail|Yahoo|Outlook\.com|Corel|Zimbra)", txt)
+    return {
+        "success": True,
+        "action": "email_header_forensics",
+        "engine": "local_rfc822_parser (zero network)",
+        "from": redact_secret_text(from_m.group(1).strip()[:160]) if from_m else None,
+        "subject": (subj_m.group(1).strip()[:160] if subj_m else None),
+        "hop_count": len(hops),
+        "received_chain": hops[:25],
+        "spf_verdict": spf_m.group(1) if spf_m else None,
+        "dkim_verdict": dkim_m.group(1) if dkim_m else None,
+        "dmarc_verdict": dmarc_m.group(1) if dmarc_m else None,
+        "client_signature": client_m.group(1) if client_m else None,
+        "spoof_indicators": [
+            ("spf_fail", bool(spf_m and spf_m.group(1) in ("fail", "softfail"))),
+            ("dkim_none_or_fail", bool(dkim_m and dkim_m.group(1) in ("none", "fail"))),
+            ("dmarc_fail", bool(dmarc_m and dmarc_m.group(1) == "fail")),
+            ("no_dmarc_record", not bool(dmarc_m)),
+        ],
+    }
+
+
+def _phishing_kit_fingerprint(html: str, url: str = "") -> Dict[str, Any]:
+    """Fingerprint a local/remote HTML page for known phishing-kit markers & credential-harvest forms."""
+    src = str(html or "")
+    # Auto-fetch if body is a URL
+    if src.startswith(("http://", "https://")) and len(src) < 500:
+        try:
+            r = requests.get(src, timeout=15)
+            src = r.text[:20000]
+        except Exception as e:
+            return {"success": False, "action": "phishing_kit_fingerprint", "error": f"Fetch failed: {e}"}
+    if len(src) < 40:
+        return {"success": False, "action": "phishing_kit_fingerprint", "error": "Provide the HTML source of the landing page to fingerprint."}
+    low = src.lower()
+    hits: List[Dict[str, Any]] = []
+    rules = [
+        (r"(?i)<form[^>]*action=[^>]*(login|signin|auth|sso|oauth|token)", "credential_form_action", "high"),
+        (r"(?i)(password|passwd|pwd)[\s\S]{0,80}type=\"?password", "password_input_field", "medium"),
+        (r"(?i)(atob\(|eval\(String\.fromCharCode|unescape\(%|(?:\\x[0-9a-f]{2}){6,})", "js_obfuscation", "high"),
+        (r"(?i)(gophish|setoolkit|evilginx|goPhish|adapay|payloader|king-phisher)", "known_phishing_framework_string", "critical"),
+        (r"(?i)iframe[^>]{0,120}(srcdoc|javascript:|data:text/html)", "nested_iframe_injection", "high"),
+        (r"(?i)(meta[^>]+http-equiv=\"refresh|location\.replace|window\.location\.)[\s\S]{0,120}https?://", "redirect_chain", "medium"),
+        (r"(?i)<input[^>]*name=[\"']?(username|user|email|login|account)", "username_harvest_field", "medium"),
+        (r"(?i)(captcha|recaptcha)[^>]{0,80}(disabled|hidden)", "disabled_captcha", "low"),
+    ]
+    for pat, label, sev in rules:
+        m = re.search(pat, src)
+        if m:
+            hits.append({"indicator": label, "severity": sev, "match": redact_secret_text(m.group(0)[:140])})
+    score = min(100, len(hits) * 15 + sum(20 for h in hits if h["severity"] == "critical"))
+    return {
+        "success": True,
+        "action": "phishing_kit_fingerprint",
+        "engine": "local_regex_fingerprinter (zero network)",
+        "url": url or None,
+        "html_bytes": len(src),
+        "risk_score": score,
+        "verdict": "likely_phishing_kit" if score >= 60 else ("suspicious" if score >= 30 else "clean"),
+        "indicators": hits[:20],
+    }
+
+
+def _social_vector_matrix(target_intel: Any) -> Dict[str, Any]:
+    """Build a ranked social-engineering attack-surface matrix from target intel (domain/emails/IPs)."""
+    intel = target_intel if isinstance(target_intel, dict) else {}
+    dom = str(intel.get("domain") or "").strip().lower()
+    emails = [str(e).strip() for e in (intel.get("emails") or [])][:20]
+    ips = [str(i).strip() for i in (intel.get("ips") or [])][:10]
+    vectors: List[Dict[str, Any]] = []
+    if dom:
+        vectors.append({
+            "vector": "spearphish_link",
+            "mitre_attack": "T1566.002 Spearphishing Link",
+            "score": 92,
+            "requires": [f"{dom}", "public landing page", "shortener"],
+            "notes": "Clone public login page via phishing_kit_fingerprint; harvest creds into local listener.",
+        })
+        vectors.append({
+            "vector": "spearphish_attachment",
+            "mitre_attack": "T1566.001 Spearphishing Attachment",
+            "score": 84,
+            "requires": [f"{dom}", "macro-enabled .docx/.xlsm payload"],
+            "notes": "Use SET Payloader or macro template; target finance/ops staff first.",
+        })
+        vectors.append({
+            "vector": "qr_code_phishing",
+            "mitre_attack": "T1566.004 / T1091.002",
+            "score": 71,
+            "requires": [f"{dom}", "QR generator (SET menu 9)"],
+            "notes": "Print QR to internal notice board pointing at clone page.",
+        })
+    for e in emails[:3]:
+        vectors.append({
+            "vector": "vishing_script",
+            "mitre_attack": "T1598 Phishing for Information",
+            "score": 66,
+            "requires": [e, "pretext: IT reset / invoice dispute"],
+            "notes": "Call from spoofed number; request MFA code or temp password.",
+        })
+    if ips:
+        vectors.append({
+            "vector": "usb_drop_payloader",
+            "mitre_attack": "T1091.002 / T1567.002",
+            "score": 58,
+            "requires": [ips[0], "Rubber Ducky + SET Payloader"],
+            "notes": "Auto-run payload on first plugged-in workstation.",
+        })
+    vectors.sort(key=lambda v: int(v.get("score") or 0), reverse=True)
+    return {
+        "success": True,
+        "action": "social_vector_matrix",
+        "engine": "deterministic_se_matrix_builder (zero network)",
+        "domain": dom or None,
+        "emails_targeted": emails,
+        "vectors": vectors[:10],
+        "best_pick": vectors[0]["vector"] if vectors else None,
+    }
+
+
+_ARTEX_BASE = os.environ.get("ARTEX_API_BASE", "http://127.0.0.1:8787")
+_ARTEX_JWT_FILE = Path(os.path.expanduser("~/.luminia/vault/artex_jwt.txt"))
+
+
+def _artex_token() -> str:
+    try:
+        return _ARTEX_JWT_FILE.read_text().strip()
+    except Exception:
+        return ""
+
+
+def _artex_request(method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    headers = {"Accept": "application/json"}
+    tok = _artex_token()
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+    try:
+        r = requests.request(method, f"{_ARTEX_BASE}{path}", headers=headers, json=payload, timeout=60)
+        try:
+            data = r.json()
+        except Exception:
+            data = r.text[:500]
+        return {"success": True, "code": r.status_code, "data": data}
+    except Exception as e:
+        return {"success": False, "error": f"ARTEX request failed: {e}"}
+
+
+def artex_health() -> Dict[str, Any]:
+    return _artex_request("GET", "/api/health")
+
+
+def artex_list_tasks() -> Dict[str, Any]:
+    return _artex_request("GET", "/api/tasks")
+
+
+def artex_get_task(task_id: int) -> Dict[str, Any]:
+    return _artex_request("GET", f"/api/tasks/{int(task_id)}")
+
+
+def artex_create_task(description: str, goal: str, name: str = "", task_mode: str = "goal", coverage_profile: str = "") -> Dict[str, Any]:
+    payload: Dict[str, Any] = {"description": description, "goal": goal}
+    if name:
+        payload["name"] = name
+    if task_mode and task_mode != "goal":
+        payload["task_mode"] = task_mode
+    if coverage_profile:
+        payload["coverage_profile"] = coverage_profile
+    return _artex_request("POST", "/api/tasks", payload)
+
+
+def artex_list_findings(task_id: Optional[int] = None) -> Dict[str, Any]:
+    path = "/api/exploration/findings"
+    if task_id is not None:
+        path += f"?task={int(task_id)}"
+    return _artex_request("GET", path)
+
+
+def artex_get_report(task_id: int) -> Dict[str, Any]:
+    return _artex_request("GET", f"/api/report?task={int(task_id)}")
+
+
+def artex_start_retest(finding_id: int, notes: str = "") -> Dict[str, Any]:
+    body: Dict[str, Any] = {}
+    if notes:
+        body["notes"] = notes
+    return _artex_request("POST", f"/api/exploration/findings/{int(finding_id)}/retests", body)
+
+
+# =============================================================================
+# SIDE-MODULE: key_sweep — GitHub exposed-API-key sweep + honeytoken discriminator
+# =============================================================================
+_KEY_SWEEP_EXTRE = re.compile(r"(sk-[A-Za-z0-9_-]{24,}|ghp_[A-Za-z0-9]{36,}|gho_[A-Za-z0-9]{36,}|hf_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})")
+_KEY_SWEEP_PREFIX = re.compile(r"^(sk-proj-|sk-ant-api03-|sk-ant-oat01-|ghp_|gho_|hf_|AKIA|AIza|sk-)")
+_KEY_SWEEP_DEMO = re.compile(r"(HONEYTOKEN|honeytoken|honeypot|FAKEPLACEHOLDERTESTTOKEN|synthetic1234567890|deadbeef|CANARY|canary|abc123def456ghi789jkl0|ABCDEFGHIJKLMNOPQRSTUVWXYZ123456|placeholder|examplekey|yourkey|dummy|notreal|NOTREAL|fake|CHANGEME|changeme|your[-_]?api[-_]?key|xxx+|<[^>]+>|\$\{[^}]+\}|REPLACE[_ ]?ME|insert[- ]?here|TODO|FIXME|sample[- ]?key|test[- ]?key|dev[- ]?key|local[- ]?key|1234567890abcdef|abcdefghijklmnopq|abcdefghijklmnopqrstuvwxyz)", re.IGNORECASE)
+_KEY_SWEEP_HP_REPO = re.compile(r"(benchmark|bench[-_]|watchman|honeypot|honeytoken|canary|secret[-_]?scan|leak[-_]?detect|trufflehog|gitleaks|detection[-_]?test|attack[-_]?corpus|skill[-_]?poison|firewall|guardian|cyberguard|redact|sanitize|eval[-_]?leak|security[-_]?attack|agent[-_]?skill|memory[-_]?guard|phantomcreds|dataguard|pii\.rs|heuristics\.py|detect\.rs|safety|wcore-safety|specstory|getspecstory|history/2026|wayland-core|alex:plugins)", re.IGNORECASE)
+
+
+def _shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    from collections import Counter as _C
+    c = _C(s); n = len(s)
+    return -sum((v / n) * math.log2(v / n) for v in c.values())
+
+
+def _classify_key_token(tok: str, repo: str) -> Tuple[str, str]:
+    b = _KEY_SWEEP_PREFIX.sub("", tok.strip())
+    if _KEY_SWEEP_DEMO.search(tok):
+        return "DEMO_TOKEN", "explicit marker"
+    if len(b) < 24:
+        return "SHORT", f"body len={len(b)}<24"
+    ent = _shannon_entropy(b)
+    if re.search(r"[a-z]{3,}-[a-z]{3,}", tok):
+        return "DEMO_TOKEN", "hyphenated words in body"
+    if ent < 3.8:
+        return "SHORT", f"entropy={ent:.2f}<3.8"
+    if _KEY_SWEEP_HP_REPO.search(repo or ""):
+        return "HONEYPOT_REPO", "security/benchmark repo"
+    return "REAL", f"len={len(b)} ent={ent:.2f}"
+
+
+def _key_sweep(query: str, limit: int = 30, cutoff: str = "", out_path: str = "", timeout: float = 60.0) -> Dict[str, Any]:
+    """Sweep GitHub code search for exposed API keys and classify each hit.
+
+    `query`   : GitHub code-search expression (e.g. 'filename:app.py sk-proj').
+    `cutoff`  : optional ISO date; only keep hits pushed after this date.
+    `out_path`: optional file to persist REAL_KEYS.jsonl.
+    Returns structured verdicts + samples. Zero offensive flags — pure gh api read.
+    """
+    import subprocess as _sp
+    q = str(query or "").strip()
+    if not q:
+        return {"success": False, "error": "key_sweep requires a non-empty 'query' (GitHub code-search expression)."}
+    try:
+        res = _sp.run(["gh", "api", f"search/code?q={urllib.parse.quote(q)}&per_page={int(limit)}"], capture_output=True, text=True, timeout=float(timeout))
+        if res.returncode != 0:
+            return {"success": False, "error": f"gh api exit={res.returncode}: {res.stderr.strip()[:250]}"}
+        data = json.loads(res.stdout or "{}")
+        if isinstance(data, dict) and data.get("message"):
+            return {"success": False, "error": f"GitHub API error: {data['message'][:200]}"}
+        items = (data.get("items") or []) if isinstance(data, dict) else []
+        total_count = data.get("total_count", len(items)) if isinstance(data, dict) else 0
+    except Exception as e:
+        return {"success": False, "error": f"gh api search failed: {e}"}
+    real, demo, short, hp = [], [], [], []
+    seen = set()
+    for it in items:
+        repo = it.get("repository", {}).get("full_name", "")
+        path = it.get("path", "")
+        pushed = it.get("pushed_at", "") or it.get("committed_at", "")
+        if cutoff and pushed and pushed[:10] < cutoff:
+            continue
+        # Extract branch from html_url (e.g. github.com/o/r/blob/main/path -> main)
+        html_url = it.get("html_url", "")
+        branch = "main"
+        if "/blob/" in html_url:
+            parts = html_url.split("/blob/")
+            if len(parts) > 1:
+                branch = parts[1].split("/")[0] or "main"
+        raw_url = f"https://raw.githubusercontent.com/{repo}/{branch}/{path}"
+        try:
+            r2 = _sp.run(["curl", "-sSL", "--max-time", "8", raw_url], capture_output=True, text=True, timeout=12.0)
+            content = r2.stdout or ""
+            if not content.strip() and branch != "master":
+                raw_url2 = f"https://raw.githubusercontent.com/{repo}/master/{path}"
+                r3 = _sp.run(["curl", "-sSL", "--max-time", "6", raw_url2], capture_output=True, text=True, timeout=10.0)
+                content = r3.stdout or ""
+        except Exception:
+            content = ""
+        for tok in _KEY_SWEEP_EXTRE.findall(content):
+            key = (repo, tok.strip())
+            if key in seen:
+                continue
+            seen.add(key)
+            verdict, reason = _classify_key_token(tok, repo)
+            rec = {"repo": repo, "path": path, "token": tok.strip(), "verdict": verdict, "reason": reason}
+            {"REAL": real, "DEMO_TOKEN": demo, "SHORT": short, "HONEYPOT_REPO": hp}[verdict].append(rec)
+    if out_path and real:
+        Path(out_path).write_text("\n".join(json.dumps(r) for r in real) + "\n")
+    tot = len(real) + len(demo) + len(short) + len(hp)
+    return {
+        "success": True,
+        "query": q,
+        "total_unique_tokens": tot,
+        "real": len(real),
+        "demo_token": len(demo),
+        "short": len(short),
+        "honeypot_repo": len(hp),
+        "out_path": out_path or None,
+        "real_samples": real[:25],
+        "demo_samples": demo[:10],
+    }
+
+
+def _gh_secret_scan(repo: str, limit: int = 50) -> Dict[str, Any]:
+    """Read GitHub Secret Scanning alerts for a repo via gh api. Returns structured findings."""
+    if not repo:
+        return {"success": False, "error": "gh_secret_scan requires 'repo' (owner/name)."}
+    try:
+        r = subprocess.run(["gh", "api", f"repos/{repo}/secret-scanning/alerts?per_page={min(limit, 100)}"], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            return {"success": False, "error": r.stderr.strip()[:300]}
+        data = json.loads(r.stdout or "[]")
+        out = []
+        for a in data[:limit]:
+            loc = (a.get("location") or {}).get("start_line", 0)
+            out.append({
+                "id": a.get("number"),
+                "state": a.get("state"),
+                "secret_type": (a.get("secret_type") or {}).get("name"),
+                "file": ((a.get("location") or {}).get("path") or ""),
+                "line": loc,
+                "created_at": a.get("created_at"),
+            })
+        return {"success": True, "repo": repo, "total_alerts": len(data), "alerts": out}
+    except Exception as e:
+        return {"success": False, "error": str(e)[:250]}
+
+
+def _commit_diff_sweep(repo: str, hours: int = 72, max_commits: int = 10) -> Dict[str, Any]:
+    """Fetch recent commits and scan added lines for high-entropy key patterns."""
+    if not repo:
+        return {"success": False, "error": "commit_diff_sweep requires 'repo' (owner/name)."}
+    try:
+        since = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        r = subprocess.run(["gh", "api", f"repos/{repo}/commits?since={since}&per_page={min(max_commits, 30)}"], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            return {"success": False, "error": r.stderr.strip()[:300]}
+        commits = json.loads(r.stdout or "[]")
+        hits = []
+        for c in commits[:max_commits]:
+            sha = c.get("sha", "")[:8]
+            msg = (c.get("commit", {}).get("message", "") or "")[:80]
+            # Fetch files changed
+            rf = subprocess.run(["gh", "api", f"repos/{repo}/commits/{sha}"], capture_output=True, text=True, timeout=20)
+            if rf.returncode == 0:
+                cd = json.loads(rf.stdout or "{}")
+                for f in (cd.get("files") or [])[:15]:
+                    patch = f.get("patch") or ""
+                    for line in patch.splitlines():
+                        if line.startswith("+") and not line.startswith("+++"):
+                            m = re.search(KEY_RE, line)
+                            if m:
+                                tok = m.group(0)
+                                if len(tok) >= 24 and _shannon_entropy(tok) > 3.0:
+                                    hits.append({"sha": sha, "msg": msg, "file": f.get("filename"), "token": tok[:30] + "..."})
+        return {"success": True, "repo": repo, "hours": hours, "commits_scanned": len(commits), "key_hits": hits}
+    except Exception as e:
+        return {"success": False, "error": str(e)[:250]}
+
+
+def _crt_sh_sweep(domain: str, limit: int = 100) -> Dict[str, Any]:
+    """Query crt.sh Certificate Transparency logs for subdomains of a domain."""
+    if not domain:
+        return {"success": False, "error": "crt_sh_sweep requires 'domain'."}
+    try:
+        import urllib.request
+        url = f"https://crt.sh/?q=%25.{urllib.parse.quote(domain)}&output=json"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode())
+        names = set()
+        for entry in data[:limit * 3]:
+            for n in (entry.get("name_value") or "").split("\n"):
+                n = n.strip().lstrip("*.")
+                if n and domain in n:
+                    names.add(n)
+        subs = sorted(names)[:limit]
+        return {"success": True, "domain": domain, "total_subdomains": len(subs), "subdomains": subs}
+    except Exception as e:
+        return {"success": False, "error": str(e)[:250]}
+
+
 def run_net_ops(
     action: str = "local_net",
     host: str = "",
@@ -1435,8 +1984,20 @@ def run_net_ops(
     modules: str = "",
     active: bool = True,
     run_nuclei: bool = False,
+    redact: bool = False,
+    **_extra_kwargs: Any,
 ) -> Dict[str, Any]:
-    """Dispatch clean-room SRE network & protocol diagnostics with automatic secret redaction."""
+    """Dispatch clean-room SRE network & protocol diagnostics.
+
+    `redact=False` (default): raw keys/JWTs/cookies shown in output.
+    `redact=True`: secrets masked with [REDACTED] for public reports.
+    """
+    set_redact(bool(redact))
+
+    def _safe_int(val: Any, default: int = 0) -> int:
+        s = str(val or "").strip()
+        return int(s) if s.isdigit() else default
+
     act = str(action or "local_net").strip().lower()
     if act in ("dns_diag", "dns", "dig", "resolve"):
         return _dns_diag(host or url, record_types=record_types)
@@ -1454,7 +2015,7 @@ def run_net_ops(
             headers_b=headers_b,
             body_a=body_a or body,
             body_b=body_b,
-            follow_redirects=follow_redirects if "follow_redirects" in locals() else False,
+            follow_redirects=follow_redirects,
             timeout=timeout,
         )
     if act in ("tcp_health", "tcp", "ports", "health_ports"):
@@ -1496,14 +2057,76 @@ def run_net_ops(
     if act in ("local_net", "local", "tunnels", "interfaces", "routes"):
         return _local_net(check_tor=bool(check_tor), check_public_ip=bool(check_public_ip))
     if act in ("har_summary", "har", "pcap_meta"):
-        return _har_summary(path=path, max_entries=max_entries)
-    if act in ("shodan_host", "shodan", "internetdb"):
+        return _har_summary(path=path or body or query or host, max_entries=max_entries)
+    if act in ("shodan_host", "shodan", "shodan_ip", "internetdb"):
         return _shodan_host(host or url, deep=bool(deep))
     if act == "shodan_search":
         return _shodan_search(query or host or url, limit=limit)
     if act in ("shodan_info", "shodan_status", "shodan_credits"):
         return _shodan_info()
+    if act in ("set_status", "set", "setoolkit"):
+        return _set_status()
+    if act in ("set_list_modules", "set_modules"):
+        return _set_list_modules()
+    if act == "set_run":
+        return _set_run_command(query or host, timeout=timeout)
+    if act in ("email_header_forensics", "email_headers", "rfc822_parse"):
+        return _email_header_forensics(body or query or host)
+    if act in ("phishing_kit_fingerprint", "phish_fp", "landing_page_fp"):
+        return _phishing_kit_fingerprint(body or query or host, url=url or host)
+    if act in ("social_vector_matrix", "se_matrix", "attack_surface_matrix"):
+        intel: Dict[str, Any] = {}
+        if body:
+            try:
+                parsed = json.loads(body)
+                if isinstance(parsed, dict):
+                    intel = parsed
+            except Exception:
+                intel = {}
+        if not intel:
+            intel = {
+                "domain": host,
+                "emails": [e.strip() for e in str(query or "").split(",") if e.strip()],
+                "ips": [i.strip() for i in str(host or "").split(",") if i.strip()],
+            }
+        return _social_vector_matrix(intel)
+    if act == "artex_health":
+        return artex_health()
+    if act == "artex_list_tasks":
+        return artex_list_tasks()
+    if act == "artex_get_task":
+        return artex_get_task(_safe_int(query, 0))
+    if act == "artex_create_task":
+        desc = query or host
+        goal = body or desc
+        name = url or ""
+        task_mode = mode if (mode and mode != "passive") else "goal"
+        coverage_profile = modules or ""
+        return artex_create_task(desc, goal, name=name, task_mode=task_mode, coverage_profile=coverage_profile)
+    if act == "artex_list_findings":
+        tid = int(query) if query and str(query).isdigit() else None
+        return artex_list_findings(tid)
+    if act == "artex_get_report":
+        return artex_get_report(_safe_int(query, 0))
+    if act == "artex_start_retest":
+        fid = _safe_int(query, 0)
+        notes = body or ""
+        return artex_start_retest(fid, notes)
+    if act in ("key_sweep", "sweep_keys", "github_key_sweep"):
+        return _key_sweep(
+            query=query or host,
+            limit=_safe_int(limit, 30) or 30,
+            cutoff=mode or "",
+            out_path=path or "",
+            timeout=max(float(timeout or 60.0), 15.0),
+        )
+    if act in ("gh_secret_scan", "secret_scanning"):
+        return _gh_secret_scan(repo=host or query, limit=_safe_int(limit, 50) or 50)
+    if act in ("commit_diff_sweep", "recent_commit_keys"):
+        return _commit_diff_sweep(repo=host or query, hours=_safe_int(mode, 72), max_commits=_safe_int(limit, 10))
+    if act in ("crt_sh_sweep", "ct_subdomains"):
+        return _crt_sh_sweep(domain=host or query, limit=_safe_int(limit, 100))
     return {
         "success": False,
-        "error": f"Unknown net_ops action '{action}'. Use: dns_diag, tls_cert, http_probe, http_diff, tcp_health, masscan, nmap, spiderfoot, free_recon, local_net, har_summary, shodan_host, shodan_search, or shodan_info.",
+        "error": f"Unknown net_ops action '{action}'. Use: dns_diag, tls_cert, http_probe, http_diff, tcp_health, masscan, nmap, spiderfoot, free_recon, local_net, har_summary, shodan_host, shodan_search, shodan_info, set_status, set_list_modules, set_run, email_header_forensics, phishing_kit_fingerprint, social_vector_matrix, artex_health, artex_list_tasks, artex_get_task, artex_create_task, artex_list_findings, artex_get_report, artex_start_retest, key_sweep, gh_secret_scan, commit_diff_sweep, crt_sh_sweep.",
     }

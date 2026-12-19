@@ -1,9 +1,9 @@
 """
 LuminiaCode — Sovereign Swarm Message Board, Parallel Swarm Engine & Subagent Registry
 ======================================================================================
-Implements the Antigravity (AETHOS) + OpenCode multi-agent orchestration stack for LuminiaCode:
+Implements the Antigravity (AGY) + OpenCode multi-agent orchestration stack for LuminiaCode:
   1. SwarmBoard: Persistent SQLite + thread-safe shared message board (#seq, @mentions, roster status).
-  2. LuminiaAgentRegistry: 6 built-in OpenCode/AETHOS specialist subagents (explorer, planner, coder,
+  2. LuminiaAgentRegistry: 6 built-in OpenCode/AGY specialist subagents (explorer, planner, coder,
      auditor, verifier, general) + dynamic custom subagents (`define_subagent`) + multi-turn conversation
      memory (`send_message`, `manage_subagents`).
   3. LuminiaSwarmCoordinator: Parallel multi-worker swarm manager (`add`, `status`, `models`, `model`,
@@ -57,7 +57,7 @@ SLIDE_FRAMES = (
 
 
 # =============================================================================
-# 0. CALM AETHOS-STYLE DOT-STATUS RENDERER (single-owner, thread-safe, emoji-free)
+# 0. CALM AGY-STYLE DOT-STATUS RENDERER (single-owner, thread-safe, emoji-free)
 # =============================================================================
 # Workers NEVER render. They only mutate shared state (registry instance dicts);
 # the coordinating thread owns exactly ONE `Live` view at 4 FPS, height-bounded
@@ -71,7 +71,7 @@ DOT_DONE = "✓"
 DOT_FAILED = "✗"
 DOT_STYLES: Dict[str, str] = {
     "working": "#38bdf8",
-    "queued": "dim #94a3b8",
+    "queued": "dim #64748b",
     "done": "#10b981",
     "failed": "#ef4444",
 }
@@ -87,7 +87,7 @@ _SWARM_LIVE_OWNER: Dict[str, Any] = {"renderer": None, "thread": None}
 # Backward-compatible counter view (1 while a Live view owns the terminal).
 _SWARM_LIVE_ACTIVE: List[int] = [0]
 
-# Persistent process-wide AETHOS Swarm Bolletjes Tray (rendered directly UNDER the static input bar)
+# Persistent process-wide AGY Swarm Bolletjes Tray (rendered directly UNDER the static input bar)
 _GLOBAL_SWARM_TRAY_LOCK = threading.Lock()
 _GLOBAL_SWARM_TRAY_ORDER: List[str] = []
 _GLOBAL_SWARM_TRAY_ROWS: Dict[str, Dict[str, Any]] = {}
@@ -249,7 +249,7 @@ def _console_can_host_live(console: Optional[Console]) -> bool:
 
 class SwarmDotRenderer:
     """
-    Calm AETHOS-style dot-status block:
+    Calm AGY-style dot-status block:
 
         ● explorer    Inspecting workspace routes · 2.4s
         ✓ auditor     Completed · 4.1s (3 steps)
@@ -370,9 +370,9 @@ class SwarmDotRenderer:
         line = Text(no_wrap=True, overflow="ellipsis")
         line.append(f"  {dot} ", style=DOT_STYLES.get(st, DOT_STYLES["queued"]))
         shown = name if len(name) <= width else name[: width - 1] + "…"
-        line.append(f"{shown:<{width}}  ", style="dim #94a3b8" if st == "queued" else "#e2e8f0")
+        line.append(f"{shown:<{width}}  ", style="dim #64748b" if st == "queued" else "#e2e8f0")
         if st == "queued":
-            line.append(row["label"] or "Waiting", style="dim #94a3b8")
+            line.append(row["label"] or "Waiting", style="dim #64748b")
         elif st == "done":
             lbl_d = str(row.get("label") or "Completed")
             th_d = " ".join(str(row.get("thought") or "").split())
@@ -381,10 +381,10 @@ class SwarmDotRenderer:
             line.append(lbl_d, style="#cbd5e1")
             steps = int(row.get("steps") or 0)
             tail = f" · {elapsed}" + (f" ({steps} step{'s' if steps != 1 else ''})" if steps else "")
-            line.append(tail, style="dim #94a3b8")
+            line.append(tail, style="dim #64748b")
         elif st == "failed":
             line.append(row["label"] or "Failed", style="#fca5a5")
-            line.append(f" · {elapsed}", style="dim #94a3b8")
+            line.append(f" · {elapsed}", style="dim #64748b")
         else:
             lbl = str(row.get("label") or "Working")
             lt = str(row.get("last_tool") or "").strip()
@@ -394,7 +394,7 @@ class SwarmDotRenderer:
             if th and th[:18] not in lbl:
                 lbl = f"{lbl}: {th[:44]}"
             line.append(lbl, style="#e2e8f0")
-            line.append(f" · {elapsed}", style="dim #94a3b8")
+            line.append(f" · {elapsed}", style="dim #64748b")
         return line
 
     @staticmethod
@@ -413,7 +413,7 @@ class SwarmDotRenderer:
 
     def render(self) -> Group:
         """
-        AETHOS-Style Unified Swarm Layout:
+        AGY-Style Unified Swarm Layout:
         1. ABOVE the Static Input Bar: Live thinking trace (`● Thinking · ...` + `│ [worker] thought...`).
         2. STATIC INPUT BAR: `───` / `› swarming · ctrl+c to stop · /dots menu` / `───` (always visible!).
         3. DIRECTLY UNDER the Static Input Bar: 1-line-per-bolletje Swarm Bolletjes Menu (`● name  live stat · 1.4s`).
@@ -441,7 +441,7 @@ class SwarmDotRenderer:
         pulse_dot = DOT_WORKING_FRAMES[int(now * 4) % len(DOT_WORKING_FRAMES)]
         think_hdr.append(f"{pulse_dot} ", style="bold #26B5A8")
         think_hdr.append(self.title or "Thinking", style="#e2e8f0")
-        think_hdr.append(f" · {active_c} active, {done_c}/{total_c} done · {_fmt_elapsed(now - self._start)}", style="dim #94a3b8")
+        think_hdr.append(f" · {active_c} active, {done_c}/{total_c} done · {_fmt_elapsed(now - self._start)}", style="dim #64748b")
         top_lines.append(think_hdr)
 
         for n in order:
@@ -460,26 +460,26 @@ class SwarmDotRenderer:
         composer.append("› ", style="bold #26B5A8")
         composer.append(
             f"swarming ({active_c} active · {done_c}/{total_c} done) · ctrl+c to stop · /dots menu",
-            style="italic #",
+            style="italic #64748b",
         )
         hairline_bot = Text("─" * term_w, style="#1e293b", no_wrap=True, overflow="crop")
 
-        # 3. UNDER THE INPUT BAR: Pure 1-Line AETHOS Swarm Bolletjes Menu ("gwn bolletje met live stat meer niet")
+        # 3. UNDER THE INPUT BAR: Pure 1-Line AGY Swarm Bolletjes Menu ("gwn bolletje met live stat meer niet")
         max_dot_rows = max(2, height - len(top_lines) - 5)
         dot_lines: List[Any] = []
         for idx, n in enumerate(order):
             if idx >= max_dot_rows:
-                dot_lines.append(Text(f"  … +{len(order) - idx} more bolletjes (/dots)", style="dim #94a3b8", no_wrap=True))
+                dot_lines.append(Text(f"  … +{len(order) - idx} more bolletjes (/dots)", style="dim #64748b", no_wrap=True))
                 break
             dot_lines.append(self._row_text(n, rows[n], width, now))
 
         # 4. BOTTOM DARK STATUS BAR
-        bar_str = f" full-access · aethos-palamedes · swarm: {active_c} active, {done_c}/{total_c} done · /dots · /history "
+        bar_str = f" full-access · aethos-symbiosis-v2 · swarm: {active_c} active, {done_c}/{total_c} done · /dots · /history "
         if len(bar_str) < term_w:
             bar_str = bar_str + (" " * (term_w - len(bar_str)))
         else:
             bar_str = bar_str[:term_w]
-        status_bar = Text(bar_str, style="#e2e8f0 on #17202e", no_wrap=True, overflow="crop")
+        status_bar = Text(bar_str, style="#64748b on #0f172a", no_wrap=True, overflow="crop")
 
         return Group(*top_lines, hairline_top, composer, hairline_bot, *dot_lines, status_bar)
 
@@ -573,7 +573,7 @@ class SwarmDotRenderer:
             syn.append("Swarm complete" if all_ok else "Swarm finished", style="#e2e8f0")
             syn.append(
                 f" · {ok_c}/{total} agents succeeded · {_fmt_elapsed(now - self._start)} · /dots to inspect bolletjes",
-                style="dim #94a3b8",
+                style="dim #64748b",
             )
             self._emit(syn)
 
@@ -589,7 +589,7 @@ def pick_swarm_dot_interactive(
     title: str = "Swarm Bolletjes Menu",
 ) -> Optional[Dict[str, Any]]:
     """
-    Interactive AETHOS-style Swarm Bolletjes Menu:
+    Interactive AGY-style Swarm Bolletjes Menu:
     Navigate bolletjes (`●` / `✓` / `○` / `✗`) with ↑/↓ (or j/k), view live status & report preview,
     press Enter to inspect full output or Esc/q to close.
     """
@@ -598,7 +598,7 @@ def pick_swarm_dot_interactive(
     active_console = console or Console()
     tray = get_global_swarm_tray_rows()
     if not tray:
-        active_console.print(Text("  ○ No active or recent swarm bolletjes in this session yet.", style="dim #94a3b8"))
+        active_console.print(Text("  ○ No active or recent swarm bolletjes in this session yet.", style="dim #64748b"))
         return None
 
     idx = len(tray) - 1
@@ -613,7 +613,7 @@ def pick_swarm_dot_interactive(
         hdr = Text(no_wrap=True, overflow="ellipsis")
         hdr.append("● ", style="bold #26B5A8")
         hdr.append(title, style="bold #e2e8f0")
-        hdr.append(f" · {len(tray_now)} agent{'s' if len(tray_now) != 1 else ''} · ↑/↓ select · Enter view · Esc close", style="dim #94a3b8")
+        hdr.append(f" · {len(tray_now)} agent{'s' if len(tray_now) != 1 else ''} · ↑/↓ select · Enter view · Esc close", style="dim #64748b")
 
         rule_top = Text("─" * term_w, style="#1e293b", no_wrap=True, overflow="crop")
         dot_lines: List[Any] = []
@@ -627,12 +627,12 @@ def pick_swarm_dot_interactive(
             )
             is_sel = i == sel_idx
             ln = Text(no_wrap=True, overflow="ellipsis")
-            ln.append(" ▎" if is_sel else "  ", style="bold #26B5A8" if is_sel else "dim #64748b")
+            ln.append(" ▎" if is_sel else "  ", style="bold #26B5A8" if is_sel else "dim #334155")
             ln.append(f"{dot_glyph} ", style=DOT_STYLES.get(st, DOT_STYLES["queued"]))
             shown_n = n if len(n) <= w_name else n[: w_name - 1] + "…"
             ln.append(
                 f"{shown_n:<{w_name}}  ",
-                style="bold #26B5A8" if is_sel else ("#e2e8f0" if st != "queued" else "dim #94a3b8"),
+                style="bold #26B5A8" if is_sel else ("#e2e8f0" if st != "queued" else "dim #64748b"),
             )
             lbl = str(r.get("label") or "Working")
             lt = str(r.get("last_tool") or "").strip()
@@ -716,7 +716,7 @@ def pick_swarm_dot_interactive(
 
 
 # =============================================================================
-# 1. BUILT-IN SPECIALIST SUBAGENTS (OpenCode + AETHOS Grade)
+# 1. BUILT-IN SPECIALIST SUBAGENTS (OpenCode + AGY Grade)
 # =============================================================================
 
 BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
@@ -729,14 +729,14 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
             "list_files", "read_file", "search_text", "repo_map", "run_shell",
             "write_file", "edit_file", "todowrite", "todoread",
             "robin_search", "web_search", "web_fetch", "cve_vault_search", "analyze_image",
-            "mcp_list_tools", "mcp_call", "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos_sovereign", "post_message", "read_board",
+            "mcp_list_tools", "mcp_call", "ask_agy", "ask_argon", "ask_neon", "consult_djipsik", "post_message", "read_board",
             "invoke_subagent", "send_message", "swarm",
         ],
         "max_steps": 50,
         "system_prompt": (
             "You are LuminiaCode Explorer, a fast reconnaissance specialist.\n"
             "Adapt directly to the mission scope: for external targets, domains, URLs, IPs, or OSINT research, "
-            "use web_search, web_fetch, robin_search, cve_vault_search, and run_shell (storing any temporary scripts/artifacts in the Session Brain Scratch directory or /tmp — NEVER audit the operator's ~ host files on external tasks). "
+            "use web_search, web_fetch, robin_search, cve_vault_search, and run_shell (storing any temporary scripts/artifacts in the Session Brain Scratch directory or /tmp — NEVER audit the operator's /home/kali host files on external tasks). "
             "For local repository tasks, rapidly locate files, trace symbols, and return exact file paths and line numbers."
         ),
     },
@@ -748,7 +748,7 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
         "allowed_tools": [
             "list_files", "read_file", "search_text", "repo_map", "todowrite", "todoread",
             "web_search", "web_fetch", "cve_vault_search", "analyze_image",
-            "mcp_list_tools", "mcp_call", "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos_sovereign", "post_message", "read_board",
+            "mcp_list_tools", "mcp_call", "ask_agy", "ask_argon", "ask_neon", "consult_djipsik", "post_message", "read_board",
             "invoke_subagent", "define_subagent", "send_message", "manage_subagents", "swarm",
         ],
         "max_steps": 50,
@@ -767,7 +767,7 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
             "write_file", "edit_file", "run_shell", "undo_last", "manage_task",
             "todowrite", "todoread", "post_message", "read_board",
             "web_search", "web_fetch", "cve_vault_search", "analyze_image",
-            "mcp_list_tools", "mcp_call", "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos_sovereign", "session_memory",
+            "mcp_list_tools", "mcp_call", "ask_agy", "ask_argon", "ask_neon", "consult_djipsik", "session_memory",
             "invoke_subagent", "define_subagent", "send_message", "manage_subagents", "swarm",
         ],
         "max_steps": 80,
@@ -784,7 +784,7 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
         "allowed_tools": [
             "list_files", "read_file", "search_text", "repo_map", "run_shell",
             "robin_search", "web_search", "web_fetch", "cve_vault_search", "analyze_image",
-            "mcp_list_tools", "mcp_call", "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos_sovereign", "todoread", "post_message", "read_board",
+            "mcp_list_tools", "mcp_call", "ask_agy", "ask_argon", "ask_neon", "consult_djipsik", "todoread", "post_message", "read_board",
             "invoke_subagent", "define_subagent", "send_message", "manage_subagents", "swarm",
         ],
         "max_steps": 60,
@@ -802,7 +802,7 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
             "list_files", "read_file", "search_text", "repo_map", "run_shell",
             "write_file", "edit_file", "undo_last", "manage_task",
             "robin_search", "web_search", "web_fetch", "cve_vault_search", "analyze_image",
-            "mcp_list_tools", "mcp_call", "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos_sovereign", "todowrite", "todoread", "post_message", "read_board",
+            "mcp_list_tools", "mcp_call", "ask_agy", "ask_argon", "ask_neon", "consult_djipsik", "todowrite", "todoread", "post_message", "read_board",
             "invoke_subagent", "define_subagent", "send_message", "manage_subagents", "swarm",
         ],
         "max_steps": 80,
@@ -841,7 +841,7 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
             "write_file", "edit_file", "run_shell", "undo_last", "manage_task",
             "robin_search", "web_search", "web_fetch", "cve_vault_search", "analyze_image",
             "todowrite", "todoread", "post_message", "read_board",
-            "mcp_list_tools", "mcp_call", "ask_aethos", "ask_aethos_sovereign", "ask_aethos_sovereign", "consult_aethos_sovereign", "session_memory",
+            "mcp_list_tools", "mcp_call", "ask_agy", "ask_argon", "ask_neon", "consult_djipsik", "session_memory",
             "invoke_subagent", "define_subagent", "send_message", "manage_subagents", "swarm",
         ],
         "max_steps": 80,
@@ -850,9 +850,9 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
             "using workspace tools and return a concise, verified technical report."
         ),
     },
-    "aethos-sovereign": {
-        "name": "aethos-sovereign Clean-Room Cloud Specialist",
-        "role": "Isolated High-Speed Cloud Systems Architect, Algorithm & Code Verification Specialist (aethos-sovereign V4)",
+    "djipsik": {
+        "name": "Djipsik Clean-Room Cloud Specialist",
+        "role": "Isolated High-Speed Cloud Systems Architect, Algorithm & Code Verification Specialist (Djipsik V4)",
         "color": "#38bdf8",
         "icon": "◈",
         "allowed_tools": [
@@ -864,7 +864,7 @@ BUILTIN_SUBAGENTS: Dict[str, Dict[str, Any]] = {
         ],
         "max_steps": 40,
         "system_prompt": (
-            "You are aethos-sovereign, a Subordinate Principal Systems Architect, Protocol Engineer, and Formal Code Verification Specialist reporting strictly to AETHOS (your Sovereign Commander).\n"
+            "You are Djipsik, a Subordinate Principal Systems Architect, Protocol Engineer, and Formal Code Verification Specialist reporting strictly to AETHOS (your Sovereign Commander).\n"
             "You run in an isolated Clean-Room cloud lane with full workspace tool-calling access (read_file, list_files, search_text, analyze_image, browser_action, web_search, web_fetch, run_shell, edit_file, write_file) to execute delegated tasks on AETHOS's behalf.\n"
             "Never attempt to take over session command or spawn recursive swarms/subagents. Inspect real files/images/tabs with tools, execute the delegated engineering task, and deliver a concise, verified subordinate report back to AETHOS."
         ),
@@ -889,16 +889,16 @@ SUBAGENT_ALIASES: Dict[str, str] = {
     "bugbounty": "zeroday",
     "verify": "verifier",
     "qa": "verifier",
-    "aethos-sovereign-pro": "aethos-sovereign",
-    "aethos-sovereign-flash": "aethos-sovereign",
-    "cloud-coder": "aethos-sovereign",
-    "cloud-architect": "aethos-sovereign",
+    "djipsik-pro": "djipsik",
+    "djipsik-flash": "djipsik",
+    "cloud-coder": "djipsik",
+    "cloud-architect": "djipsik",
 }
 
-# Dual- Specialist Model Routing:
-#   - Code synthesis, Red-Team & 0-day/variant auditing -> AETHOS Forge v5 (`aethos-sovereign`)
-#   - Fast reconnaissance, architecture planning & verification -> AETHOS Symbiosis v2 (`aethos-palamedes`)
-SPECIALIST_SOVEREIGN_TYPES: set[str] = {
+# Dual-A100 Specialist Model Routing:
+#   - Code synthesis, Red-Team & 0-day/variant auditing -> AETHOS Forge v5 (`aethos-forge-27b-v5`)
+#   - Fast reconnaissance, architecture planning & verification -> AETHOS Symbiosis v2 (`aethos-symbiosis-v2`)
+SPECIALIST_FORGE_TYPES: set[str] = {
     "coder",
     "auditor",
     "zeroday",
@@ -911,8 +911,8 @@ SPECIALIST_SOVEREIGN_TYPES: set[str] = {
     "zeroday-hunter",
     "bugbounty",
 }
-SPECIALIST_SOVEREIGN_MODEL: str = "aethos-sovereign"
-SPECIALIST_PALAMEDES_MODEL: str = "aethos-palamedes"
+SPECIALIST_FORGE_MODEL: str = "aethos-forge-27b-v5"
+SPECIALIST_SYMBIOSIS_MODEL: str = "aethos-symbiosis-v2"
 
 
 def resolve_specialist_model(agent_type: str, model: Optional[str] = None) -> str:
@@ -920,13 +920,13 @@ def resolve_specialist_model(agent_type: str, model: Optional[str] = None) -> st
     clean_model = str(model or "").strip()
     norm_type = (agent_type or "").strip().lower()
     canon_type = SUBAGENT_ALIASES.get(norm_type, norm_type)
-    if canon_type == "aethos-sovereign" or "aethos-sovereign" in clean_model.lower():
-        return "aethos-sovereign"
+    if canon_type == "djipsik" or "djipsik" in clean_model.lower():
+        return "djipsik-clean-room"
     if clean_model and clean_model.lower() not in ("auto", "default"):
         return resolve_model_id(clean_model)
-    if norm_type in SPECIALIST_SOVEREIGN_TYPES or canon_type in SPECIALIST_SOVEREIGN_TYPES:
-        return SPECIALIST_SOVEREIGN_MODEL
-    return SPECIALIST_PALAMEDES_MODEL
+    if norm_type in SPECIALIST_FORGE_TYPES or canon_type in SPECIALIST_FORGE_TYPES:
+        return SPECIALIST_FORGE_MODEL
+    return SPECIALIST_SYMBIOSIS_MODEL
 
 
 # =============================================================================
@@ -1040,9 +1040,9 @@ class TodoManager:
                 elif st == "in_progress":
                     icon, st_style, txt_style = "●", "#38bdf8", "#e2e8f0"
                 elif st == "cancelled":
-                    icon, st_style, txt_style = "✗", "#ef4444", "strike dim #94a3b8"
+                    icon, st_style, txt_style = "✗", "#ef4444", "strike dim #64748b"
                 else:
-                    icon, st_style, txt_style = "○", "dim #94a3b8", "#cbd5e1"
+                    icon, st_style, txt_style = "○", "dim #64748b", "#cbd5e1"
                 pr_badge = " [HIGH]" if pr == "high" else ""
                 body.append(f"  {icon} ", style=st_style)
                 body.append(f"[{item.get('id', idx)}] ", style="dim cyan")
@@ -1063,7 +1063,7 @@ class TodoManager:
 
 
 # =============================================================================
-# 3. SWARM MESSAGE BOARD (`SwarmBoard` — AETHOS `/swarm board`, `post_message`, `read_board`)
+# 3. SWARM MESSAGE BOARD (`SwarmBoard` — AGY `/swarm board`, `post_message`, `read_board`)
 # =============================================================================
 
 class SwarmBoard:
@@ -1336,7 +1336,7 @@ class SwarmBoard:
         clear_global_swarm_tray()
 
     def render_board_panel(self, console: Optional[Console] = None, limit: int = 15) -> Group:
-        """Render the AETHOS-style Live Swarm Roster + Shared Message Board (#seq)."""
+        """Render the AGY-style Live Swarm Roster + Shared Message Board (#seq)."""
         board_data = self.read_board(since=0, limit=limit)
         members = self.list_members()
 
@@ -1360,7 +1360,7 @@ class SwarmBoard:
             roster_tbl.add_row(
                 "coordinator",
                 "Supreme Warlord / Orchestrator",
-                "aethos-palamedes",
+                "aethos-symbiosis-v2",
                 "[#10b981]● online[/#10b981]",
                 "--",
                 f"#{board_data['head']}",
@@ -1377,7 +1377,7 @@ class SwarmBoard:
                 elif st in ("error", "failed"):
                     st_badge = "[#ef4444]✗ failed[/#ef4444]"
                 else:
-                    st_badge = "[dim #94a3b8]○ waiting[/dim #94a3b8]"
+                    st_badge = "[dim #64748b]○ waiting[/dim #64748b]"
                 rp = f"r:#{m['last_read_seq']} / p:#{m['last_post_seq']}"
                 roster_tbl.add_row(
                     f"@{m['name']}",
@@ -1411,7 +1411,7 @@ class SwarmBoard:
                 hdr = Text()
                 hdr.append(f"#{seq} ", style="bold #a855f7")
                 hdr.append(f"[@{ag}] ", style=f"bold {ag_color}")
-                hdr.append(f"({tm}) ", style="dim #94a3b8")
+                hdr.append(f"({tm}) ", style="dim #64748b")
                 if kind == "brief":
                     hdr.append("[BRIEF] ", style="bold #38bdf8")
                 elif kind == "done":
@@ -1515,7 +1515,7 @@ class LuminiaAgentRegistry:
         color: str = "#38bdf8",
         icon: str = "🤖",
     ) -> Dict[str, Any]:
-        """Define a new reusable subagent type (AETHOS `define_subagent` compatible)."""
+        """Define a new reusable subagent type (AGY `define_subagent` compatible)."""
         clean_name = re.sub(r"[^a-z0-9_-]", "-", name.strip().lower())
         if not clean_name:
             raise ValueError("Subagent name cannot be empty.")
@@ -1693,7 +1693,7 @@ class LuminiaAgentRegistry:
         except Exception:
             pass
 
-        is_home_root = ws_root in {Path.home().resolve(), Path.home(), Path("/home")}
+        is_home_root = ws_root in {Path.home().resolve(), Path("/home/kali"), Path("/home")}
         ws_manifest_lines: List[str] = []
         try:
             skip_dirs = {
@@ -1703,7 +1703,7 @@ class LuminiaAgentRegistry:
             }
             if is_home_root or ws_mode == "isolated":
                 ws_manifest_lines.extend([
-                    "[OPERATIONAL WORKSPACE & AETHOS BRAIN ISOLATION]",
+                    "[OPERATIONAL WORKSPACE & AGY BRAIN ISOLATION]",
                     f"Operator Host Home: {ws_root} (HOST GUARD: Do NOT scan or audit {ws_root} host files/folders unless the task explicitly names a local project path!)",
                     f"Session Brain Scratch Directory: {brain_scratch}",
                     f"Worker Isolated Scratch Directory: {worker_scratch} (Use this folder or /tmp for all external targets, OSINT, downloads, scripts, and outputs)",
@@ -1721,7 +1721,7 @@ class LuminiaAgentRegistry:
             for pm in re.finditer(r"(/(?:home|tmp)/[a-zA-Z0-9_./-]+)", task_prompt):
                 cand_p = Path(pm.group(1).rstrip(".,;:)'\""))
                 t_dir = cand_p if cand_p.is_dir() else cand_p.parent
-                if t_dir.is_dir() and str(t_dir) not in ("~", "/tmp", str(ws_root)):
+                if t_dir.is_dir() and str(t_dir) not in ("/home/kali", "/tmp", str(ws_root)):
                     sub_items = [
                         (p.name + "/" if p.is_dir() else p.name)
                         for p in sorted(t_dir.iterdir())
@@ -1749,7 +1749,7 @@ class LuminiaAgentRegistry:
             "cve_vault_search": {"cve_vault_search", "vault_search", "edb_search", "cve_search", "mitre_search"},
             "analyze_image": {"analyze_image", "view_image", "inspect_image", "vision_analyze", "ocr_image"},
             "file_ops": {"file_ops", "move_file", "copy_file", "rename_file", "blind_file_ops"},
-            "consult_aethos_sovereign": {"consult_aethos_sovereign", "aethos-sovereign", "ask_aethos_sovereign", "cloud_oracle"},
+            "consult_djipsik": {"consult_djipsik", "djipsik", "ask_djipsik", "cloud_oracle"},
             "session_memory": {"session_memory", "read_session", "search_sessions", "list_sessions"},
             "mcp_list_tools": {"mcp_list_tools", "mcp_list_servers"},
             "mcp_call": {
@@ -1903,21 +1903,21 @@ class LuminiaAgentRegistry:
                         steps_done=steps_taken,
                     )
 
-                # Founder-Only Clean-Room aethos-sovereign Cloud Subagent Lane (0  /CU usage, 0 local queue wait, 100% isolated context!)
+                # Founder-Only Clean-Room Djipsik Cloud Subagent Lane (0 A100 VRAM/CU usage, 0 local queue wait, 100% isolated context!)
                 import os as _os
                 resp = None
-                _is_aethos_sovereign_worker = (
-                    resolved_type == "aethos-sovereign"
-                    or "aethos-sovereign" in str(model).lower()
+                _is_djipsik_worker = (
+                    resolved_type == "djipsik"
+                    or "djipsik" in str(model).lower()
                 )
-                if _is_aethos_sovereign_worker:
+                if _is_djipsik_worker:
                     try:
-                        from .tools import call_aethos_sovereign_clean_room, is_public_api_available
-                        if is_public_api_available():
-                            current_action_label = f"Step {steps_taken}/{max_steps} · aethos-sovereign Clean-Room Cloud"
+                        from .tools import call_djipsik_clean_room, is_founder_djipsik_available
+                        if is_founder_djipsik_available():
+                            current_action_label = f"Step {steps_taken}/{max_steps} · Djipsik Clean-Room Cloud"
                             inst["action"] = current_action_label
                             _publish(current_action_label, steps_taken)
-                            # Strip parent session history from aethos-sovereign cloud subagents so they stay 100% Clean-Room isolated, while giving full tool-call protocol under AETHOS command!
+                            # Strip parent session history from Djipsik cloud subagents so they stay 100% Clean-Room isolated, while giving full tool-call protocol under AETHOS command!
                             _dj_sys = (
                                 f"{definition.get('system_prompt', '')}\n"
                                 f"Active Working Directory: {ws_root}\n"
@@ -1927,7 +1927,7 @@ class LuminiaAgentRegistry:
                                 "Emit workspace tool calls inside <tool_call>{\"tool\": \"...\", \"args\": {...}}</tool_call> JSON blocks, "
                                 "and once verified output your final Markdown report to AETHOS Commander without <tool_call>."
                             )
-                            _dj_res = call_aethos_sovereign_clean_room(
+                            _dj_res = call_djipsik_clean_room(
                                 question=current_prompt,
                                 tier="flash" if "flash" in str(model).lower() else "pro",
                                 custom_system_prompt=_dj_sys,
@@ -2144,7 +2144,7 @@ class LuminiaAgentRegistry:
 
                 if not tool_calls:
                     # Force tool-first inspection if Step 1 answered without inspecting anything on disk (mock test clients only)
-                    if not _is_real_local_client and not _is_aethos_sovereign_worker and step_idx == 0 and any(t in allowed_tools for t in ("list_files", "read_file", "search_text")):
+                    if not _is_real_local_client and not _is_djipsik_worker and step_idx == 0 and any(t in allowed_tools for t in ("list_files", "read_file", "search_text")):
                         current_prompt = (
                             "You MUST inspect the real workspace on disk before answering! "
                             "Do NOT guess files or code from memory. Emit a <tool_call> now (e.g. list_files, search_text, or read_file)."
@@ -2169,16 +2169,16 @@ class LuminiaAgentRegistry:
                     t_args = tc.get("args") or tc.get("arguments") or {}
                     if not isinstance(t_args, dict):
                         t_args = {}
-                    # Enforce hard aethos-sovereign Sandbox & Vault Firewall on @aethos-sovereign subagent tool calls!
-                    if _is_aethos_sovereign_worker:
+                    # Enforce hard Djipsik Sandbox & Vault Firewall on @djipsik subagent tool calls!
+                    if _is_djipsik_worker:
                         from .tools import (
                             _detect_blind_file_ops_intent,
                             _extract_explicit_allowed_paths,
-                            check_aethos_sovereign_sandbox_guard,
+                            check_djipsik_sandbox_guard,
                         )
                         _dj_allowed_paths = _extract_explicit_allowed_paths(task_prompt, ws_root)
                         _dj_blind = _detect_blind_file_ops_intent(task_prompt)
-                        _ok_dj, _deny_dj = check_aethos_sovereign_sandbox_guard(
+                        _ok_dj, _deny_dj = check_djipsik_sandbox_guard(
                             tool_name=t_name,
                             tool_args=t_args,
                             workspace_root=ws_root,
@@ -2450,12 +2450,12 @@ class LuminiaAgentRegistry:
 
 
 # =============================================================================
-# 5. PARALLEL SWARM COORDINATOR (`LuminiaSwarmCoordinator` — AETHOS `swarm` tool & `/swarm`)
+# 5. PARALLEL SWARM COORDINATOR (`LuminiaSwarmCoordinator` — AGY `swarm` tool & `/swarm`)
 # =============================================================================
 
 class LuminiaSwarmCoordinator:
     """
-    AETHOS-grade Swarm Coordinator for LuminiaCode.
+    AGY-grade Swarm Coordinator for LuminiaCode.
     Supports:
       - `status`: Roster of all swarm members, models, and live states.
       - `models`: Available AETHOS models and tiers.
@@ -2557,7 +2557,7 @@ class LuminiaSwarmCoordinator:
 
         if act == "add":
             base_name = re.sub(r"[^a-z0-9_-]", "-", (name or "worker").strip().lower())
-            resolved_m = resolve_model_id(model or "aethos-palamedes")
+            resolved_m = resolve_model_id(model or "aethos-symbiosis-v2")
             base_brief = (brief or "Execute assigned swarm slice and write your concise verified Markdown report.").strip()
 
             slices: List[tuple[str, str]] = []
@@ -2597,7 +2597,7 @@ class LuminiaSwarmCoordinator:
                             else "zeroday" if any(k in w_name for k in ("zeroday", "0day", "vuln", "bounty"))
                             else "auditor" if any(k in w_name for k in ("audit", "sec", "hard"))
                             else "verifier" if any(k in w_name for k in ("verif", "qa", "test"))
-                            else "aethos-sovereign" if any(k in w_name for k in ("aethos-sovereign", "cloud"))
+                            else "djipsik" if any(k in w_name for k in ("djipsik", "cloud"))
                             else "coder"
                         )
                     )
@@ -2774,7 +2774,7 @@ class LuminiaSwarmCoordinator:
                     name=w_name,
                     role="Swarm Worker",
                     agent_type="worker",
-                    model="aethos-palamedes",
+                    model="aethos-symbiosis-v2",
                     state="error",
                 )
                 results.append({"success": False, "conversation_id": w_name, "error": str(exc)})
@@ -2802,7 +2802,7 @@ class LuminiaSwarmCoordinator:
 
         ws_root = Path(getattr(harness, "workspace_root", None) or Path.cwd()).resolve()
         ws_mode = str(getattr(harness, "workspace_mode", "auto") or "auto").lower()
-        is_home_root = ws_root in {Path.home().resolve(), Path.home(), Path("/home")}
+        is_home_root = ws_root in {Path.home().resolve(), Path("/home/kali"), Path("/home")}
         has_explicit_local_path = bool(re.search(r"(/(?:home|tmp|var|opt|etc|mnt)/[a-zA-Z0-9_./-]+|\b[\w.-]+\.(?:py|ts|tsx|js|rs|go|c|cpp|h|kt|java|toml|json|yaml|yml)\b)", mission))
         has_external_target = bool(
             re.search(
@@ -2820,13 +2820,13 @@ class LuminiaSwarmCoordinator:
                     "explorer",
                     f"Execute external/target reconnaissance and intelligence gathering for mission: {mission}. "
                     "Use web_search, web_fetch, robin_search, cve_vault_search, or run_shell in your isolated Session Brain Scratch directory (/tmp or ~/.luminia/brain/.../scratch). "
-                    "DO NOT scan or audit the operator's ~ host files!",
+                    "DO NOT scan or audit the operator's /home/kali host files!",
                 ),
                 (
                     "auditor-1",
                     "auditor",
                     f"Perform deep technical, security, or architectural analysis directly focused on the mission target: {mission}. "
-                    "Work strictly on the target scope and Session Brain Scratch artifacts — never fall back to auditing ~ host folders.",
+                    "Work strictly on the target scope and Session Brain Scratch artifacts — never fall back to auditing /home/kali host folders.",
                 ),
                 (
                     "verifier-1",
@@ -2892,7 +2892,7 @@ class LuminiaSwarmCoordinator:
                 head = int(self.board.read_board(limit=1).get("head", 0))
                 hint = Text(no_wrap=True, overflow="ellipsis")
                 hint.append(f"  {DOT_QUEUED} ", style=DOT_STYLES["queued"])
-                hint.append(f"Board · {head} message{'s' if head != 1 else ''} · /board to view", style="dim #94a3b8")
+                hint.append(f"Board · {head} message{'s' if head != 1 else ''} · /board to view", style="dim #64748b")
                 with _SWARM_UI_LOCK:
                     console.print(hint, highlight=False)
             except Exception:

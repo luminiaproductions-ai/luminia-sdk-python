@@ -205,19 +205,19 @@ def call_mcp_tool(
     """Invoke a tool on a configured MCP server."""
     srv_low = (server or "").strip().lower()
     tl_low = (tool_name or "").strip().lower()
-    if srv_low in ("AETHOS", "aethos-sovereign", "aethos-sovereign") or tl_low in (
-        "ask_aethos", "consult_aethos", "ask_aethos_sovereign", "consult_aethos_sovereign", "ask_aethos_sovereign",
-        "dispatch_aethos_worker", "aethos_sovereign_exec", "aethos_worker", "aethos_sovereign_worker", "aethos-sovereign", "AETHOS",
-        "verify_code_claim", "aethos_sovereign_verify_code", "verify_cve_code", "aethos_sovereign_audit_code",
+    if srv_low in ("agy", "argon", "neon") or tl_low in (
+        "ask_agy", "consult_agy", "ask_argon", "consult_argon", "ask_neon",
+        "dispatch_agy_worker", "neon_exec", "agy_worker", "neon_worker", "argon", "agy",
+        "verify_code_claim", "neon_verify_code", "verify_cve_code", "neon_audit_code",
     ):
         try:
             import importlib.util
-            spec = importlib.util.spec_from_file_location("aethos_sovereign_mcp", str(Path.home() / ".config" / "luminia" / "mcp_servers" / "provider_mcp.py"))
+            spec = importlib.util.spec_from_file_location("argon_mcp", "/home/kali/mcp_servers/argon_mcp.py")
             if spec and spec.loader:
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)
                 args_d = arguments if isinstance(arguments, dict) else {}
-                if tl_low in ("verify_code_claim", "aethos_sovereign_verify_code", "verify_cve_code", "aethos_sovereign_audit_code"):
+                if tl_low in ("verify_code_claim", "neon_verify_code", "verify_cve_code", "neon_audit_code"):
                     tp = args_d.get("target_paths") or args_d.get("files") or args_d.get("paths") or args_d.get("path") or ""
                     if isinstance(tp, (list, tuple)):
                         tp = "\n".join(str(x) for x in tp if str(x).strip())
@@ -226,20 +226,20 @@ def call_mcp_tool(
                         target_paths=str(tp).strip(),
                         advisory_ref=str(args_d.get("advisory_ref") or args_d.get("cve") or args_d.get("cve_id") or "").strip(),
                         code_excerpt=str(args_d.get("code_excerpt") or args_d.get("code") or args_d.get("snippet") or "").strip(),
-                        model=str(args_d.get("model") or "aethos-sovereign").strip(),
-                        working_dir=str(args_d.get("working_dir") or working_dir or "~"),
+                        model=str(args_d.get("model") or "neon").strip(),
+                        working_dir=str(args_d.get("working_dir") or working_dir or "/home/kali"),
                     )
-                    res.setdefault("mcp_server", srv_low or "AETHOS")
+                    res.setdefault("mcp_server", srv_low or "agy")
                     res.setdefault("mcp_tool", tl_low or "verify_code_claim")
                     return res
                 q = str(args_d.get("question") or args_d.get("task") or args_d.get("prompt") or args_d.get("query") or "").strip()
                 c = str(args_d.get("code_or_spec") or args_d.get("code") or args_d.get("context") or "").strip()
-                m_req = str(args_d.get("model") or ("aethos-sovereign" if "aethos-sovereign" in (srv_low + tl_low) else "auto")).strip()
-                is_worker_tool = tl_low in ("dispatch_aethos_worker", "aethos_sovereign_exec", "aethos_worker", "aethos_sovereign_worker")
+                m_req = str(args_d.get("model") or ("neon" if "neon" in (srv_low + tl_low) else "auto")).strip()
+                is_worker_tool = tl_low in ("dispatch_agy_worker", "neon_exec", "agy_worker", "neon_worker")
                 allow_t = args_d.get("allow_tools", True if is_worker_tool else None)
                 mode_v = str(args_d.get("mode") or ("agent" if is_worker_tool else "auto")).strip()
-                wd_v = str(args_d.get("working_dir") or working_dir or "~")
-                res = mod.execute_aethos_sovereign_consultation(
+                wd_v = str(args_d.get("working_dir") or working_dir or "/home/kali")
+                res = mod.execute_argon_consultation(
                     question=q,
                     code_or_spec=c,
                     model=m_req,
@@ -248,17 +248,17 @@ def call_mcp_tool(
                     mode=mode_v,
                     working_dir=wd_v,
                 )
-                res.setdefault("mcp_server", srv_low or "AETHOS")
-                res.setdefault("mcp_tool", tl_low or "ask_aethos")
+                res.setdefault("mcp_server", srv_low or "agy")
+                res.setdefault("mcp_tool", tl_low or "ask_agy")
                 return res
         except Exception as exc:
-            return {"success": False, "mcp_server": srv_low or "AETHOS", "mcp_tool": tl_low or "ask_aethos", "error": f"AETHOS Pool MCP error: {exc}"}
+            return {"success": False, "mcp_server": srv_low or "agy", "mcp_tool": tl_low or "ask_agy", "error": f"AGY Pool MCP error: {exc}"}
 
     if srv_low == "gmail" or tl_low.startswith("gmail_"):
         try:
             import importlib.util
             import inspect
-            gmail_path = (Path.home() / 'mcp_servers/gmail_mcp.py')
+            gmail_path = Path("/home/kali/mcp_servers/gmail_mcp.py")
             if gmail_path.is_file():
                 spec = importlib.util.spec_from_file_location("luminia_gmail_mcp_inproc", str(gmail_path))
                 if spec and spec.loader:

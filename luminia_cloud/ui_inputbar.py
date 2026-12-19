@@ -300,7 +300,7 @@ HelpSection = Tuple[str, Sequence[Tuple[str, str]]]
 DEFAULT_HELP_SECTIONS: Tuple[HelpSection, ...] = (
     ("models", (
         ("/palamedes", "Switch to AETHOS-PALAMEDES (flagship 4-lobe)"),
-        ("/cerberus", "Switch to AETHOS Cerberus"),
+        ("/cerberus", "Switch to AETHOS-CERBERUS v3 (393K YaRN)"),
         ("/low", "Switch to Nova Low (fast recon)"),
         ("/normal, /nova", "Switch to Nova (flagship reasoning)"),
         ("/high", "Switch to Nova High (deep reasoning)"),

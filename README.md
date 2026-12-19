@@ -1,92 +1,166 @@
-# Luminia Python SDK and CLI 3.0.0
+# Luminia AETHOS Commercial Developer CLI (`luminia-aethos-cli`)
 
-The `luminia-sdk` package provides a backwards-compatible Python API, the `luminia` command-line client, and a public security engineering toolkit. The default API base is `https://api.luminiaproductions.com/v1`. Set `LUMINIA_API_BASE` to use another compatible gateway and `LUMINIA_API_KEY` to authenticate.
+[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://platform.luminiaproductions.com)
+[![Status](https://img.shields.io/badge/status-production--ready-emerald.svg)](https://platform.luminiaproductions.com)
+[![License](https://img.shields.io/badge/license-commercial-indigo.svg)](https://platform.luminiaproductions.com)
 
-## Install
+The official commercial developer CLI and SDK for the **Luminia AETHOS - NOVA Sovereign Intelligence Suite**. Designed for high-velocity security research, polyglot software architecture, autonomous vulnerability triage, and deterministic red-team synthesis.
 
-```bash
-python -m pip install luminia-sdk
-```
+---
 
-The `luminia` and `luminia-cloud` commands launch the interactive CLI. Use `--help` for options and `--version` to display the installed release.
+## ⚡ Key Capabilities
 
-```bash
-luminia --help
-luminia models
-luminia doctor
-luminia "Review the current project for reliability issues"
-```
+- **AETHOS - NOVA Model Suite**: Direct access to the official commercial tiers:
+  - `aethos-nova-low` (⚡ High-Velocity Tactical Sentinel & Instant Recon)
+  - `aethos-nova` (🛡️ Balanced Polyglot Code & Security Architect)
+  - `aethos-nova-high` (👑 Deep Multi-Vector Reasoning & Red-Team Synthesis)
+- **Instant Operator Onboarding**: Interactive account signup with automatic **Free Preview Credit** grant.
+- **Persistent Key & Session Security**: Secure local configuration at `~/.luminia/config.json` with strict `0600` POSIX file permissions.
+- **Safe Developer Workspace Tools**: Integrated file reading with line slicing, surgical string patching, file creation, directory navigation, pattern search, and sandboxed shell execution with timeout enforcement.
+- **In-Memory Undo History & Diff Previews**: Immediate rollbacks of tool modifications with colored unified diff visualizer.
+- **Interactive Cybernetic REPL**: Powered by Rich and Prompt Toolkit, featuring the signature 7-blade diaphragm aperture iris eye banner, real-time status bar, and comprehensive slash command routing.
+- **Stripe Billing Integration**: On-demand credit top-ups (€10 to €250) and dedicated monthly enclave subscriptions (€49 to €1499) with live Stripe checkout sessions.
 
-The CLI supports account and key management, interactive and one-shot prompts, repository summaries, tool-assisted coding, and configurable permission modes. Workspace and network actions should be limited to systems and repositories you are authorized to assess.
+---
 
-## Python API
+## 🚀 Installation
 
-`LuminiaClient` and `AsyncLuminiaClient` remain available from the `luminia` package:
-
-```python
-from luminia import LuminiaClient, AsyncLuminiaClient
-
-client = LuminiaClient()  # reads LUMINIA_API_KEY and LUMINIA_API_BASE
-response = client.chat_completion(
-    messages=[{"role": "user", "content": "Summarize this issue."}],
-    model="aethos-palamedes",
-)
-print(response["choices"][0]["message"]["content"])
-
-async_client = AsyncLuminiaClient()
-```
-
-The synchronous client retains `chat_completion`, `list_models`, and `symbiosis_status`, plus the existing constructor options. The asynchronous client remains a configuration holder for compatibility with existing SDK integrations.
-
-## Public model identifiers
-
-The CLI catalog and SDK examples use these product identifiers:
-
-- `aethos-palamedes`
-- `aethos-cerberus`
-- `aethos-sovereign`
-
-## Security and reconnaissance modules
-
-The public `luminia_cloud` package includes the requested modules:
-
-- `net_ops`: DNS, TLS, HTTP, TCP, local network diagnostics, scoped recon, and optional Shodan lookups via `SHODAN_API_KEY`.
-- `ct_radar`: certificate transparency monitoring, authorized scope configuration, certificate history, and surface checks.
-- `osint_godseye`: structured open-source intelligence collection and correlation.
-- `recon_chain`: staged domain and service reconnaissance.
-- `fresh_commit_sentinel`: repository commit and change review.
-- `rust_soundness_auditor`: static Rust safety and soundness review.
-- `kev_velocity_correlator`: prioritization using public vulnerability advisories and exploitation signals.
-- `edge_2026_prober`: HTTP edge and application behavior checks.
-- `email_spoof_audit`: SPF, DKIM, and DMARC posture review.
-- `doc_verify`, `opsec_scrubber`, `cve_vault`, `cve_vault_intel`, and `vision_xray`: document checks, sensitive-output scrubbing, vulnerability data, dependency review, and local image inspection.
-- `tui`, `ui_theme`, `ui_conversation`, `ui_inputbar`, `eye_banner`, and `session_picker`: terminal interface components.
-- `config`, `tools`, `cli`, `client`, `agentic_engine`, `mcp_bridge`, `brain_db`, `swarm_board`, `pty_shell`, and `browser_puppeteer`: CLI, API, agent, storage, MCP, shell, and browser support.
-
-The security modules can also be imported directly:
-
-```python
-from luminia_cloud.net_ops import run_net_ops
-from luminia_cloud.ct_radar import execute_ct_radar_action
-from luminia_cloud.osint_godseye import godseye
-```
-
-Network tools use explicit targets and scopes. Active checks, port scans, and browser actions should only be used where you have authorization. Shodan features read `SHODAN_API_KEY` from the environment; no key is bundled with the package.
-
-## Configuration
-
-- `LUMINIA_API_KEY`: API credential.
-- `LUMINIA_API_BASE`: API base URL; defaults to `https://api.luminiaproductions.com/v1`.
-- `SHODAN_API_KEY`: optional Shodan credential for supported enrichment actions.
-- `LUMINIA_CONFIG_PATH`: optional path to the CLI configuration file.
-
-CLI settings and local state are stored beneath the current user's home directory unless a supported environment override is provided. CVE feed synchronization can be run with `python -m luminia_cloud.sync_cve_vault_v4 --help`.
-
-## Development
+Install the package directly via `pip` or build from source:
 
 ```bash
-python -m compileall -q luminia luminia_cloud
-python -m pytest -q
+pip install luminia-aethos-cli
 ```
 
-MIT License.
+Or install in editable mode for development:
+
+```bash
+git clone https://github.com/luminiaproductions-ai/luminia-cli.git
+cd luminia-cli
+pip install -e .
+```
+
+The CLI entrypoint is registered as `luminia`.
+
+---
+
+## 🔑 Authentication & Quickstart
+
+### 1. Register a New Account
+
+Create an account interactively to automatically activate your **Free Preview Credit**:
+
+```bash
+luminia signup
+```
+
+Credentials and your API key will be persisted securely to `~/.luminia/config.json`.
+
+### 2. Login with an Existing API Key
+
+```bash
+luminia login --key lum_live_YOUR_API_KEY
+```
+
+Or log in interactively using your email and password:
+
+```bash
+luminia login
+```
+
+### 3. Check Account & Credit Balance
+
+Inspect your account email, active tier, credit balance, and Free Preview Credit status:
+
+```bash
+luminia status
+luminia balance
+```
+
+---
+
+## 🛠️ CLI Subcommands Reference
+
+| Subcommand | Description |
+| :--- | :--- |
+| `luminia signup` | Interactive operator registration; activates Free Preview Credit and saves API key. |
+| `luminia login [--key <key>]` | Authenticate using a commercial API key (`lum_live_...`) or interactive email/password. |
+| `luminia status` / `balance` | Display account profile, active tier, EUR credit balance, and Free Preview Credit status. |
+| `luminia topup [pack_or_tier]` | Display credit packs (€10..€250) & subscriptions (€49..€1499), or generate a Stripe checkout URL. |
+| `luminia keys [list\|create\|revoke]` | Manage commercial API keys via `/v1/keys`. |
+| `luminia models` | List the 3 official commercial AETHOS - NOVA tiers and pricing. |
+
+---
+
+## 🎯 One-Shot Prompt Execution
+
+Execute queries directly from the shell without entering the REPL:
+
+```bash
+# Default tier (AETHOS - NOVA Normal)
+luminia "Perform architectural audit of src/auth.py"
+
+# High tier (AETHOS - NOVA High)
+luminia -m high "Synthesize proof-of-concept mitigation for CVE-2024-XXXXX"
+
+# Low tier (AETHOS - NOVA Low)
+luminia -m low "Enumerate subdomains and open ports from target manifest"
+
+# Disable workspace tools harness
+luminia --no-tools "Explain memory safety guarantees in Rust vs C"
+```
+
+---
+
+## 💻 Interactive Cybernetic REPL
+
+Launch the interactive developer console by running `luminia` without positional prompt arguments:
+
+```bash
+luminia
+```
+
+### REPL Features
+
+- **7-Blade Diaphragm Iris Eye Banner**: TrueColor half-block terminal banner with camera aperture opening animation.
+- **Live Developer Status Bar**: Real-time display of current tier, EUR balance / Free Preview Credit badge, and workspace tools state.
+- **Reasoning Stream Extraction**: Automatically parses `<think>` blocks into dedicated sliding reasoning panels.
+
+### REPL Slash Commands
+
+| Slash Command | Action |
+| :--- | :--- |
+| `/low` | Switch active model to `aethos-nova-low` (Fast Recon & Sentinel) |
+| `/normal` | Switch active model to `aethos-nova` (Balanced Architect) |
+| `/high` | Switch active model to `aethos-nova-high` (Deep Multi-Vector Reasoning) |
+| `/model [tier]` | Inspect active model details or switch tier (`/model high`) |
+| `/status`, `/balance` | Fetch latest account status, EUR balance, and Free Preview Credit |
+| `/topup [pack_id]` | View top-up packages or initiate instant Stripe checkout session |
+| `/keys [list\|create\|revoke]` | Inspect or manage commercial API keys |
+| `/tools [on\|off]` | Enable or disable safe workspace tool execution |
+| `/undo [path]` | Revert last file modification tracked in memory and view diff |
+| `/eye` | Replay the 7-blade camera aperture iris eye animation |
+| `/clear` | Clear terminal screen and re-render banner and status bar |
+| `/help` | Display interactive command reference table |
+| `/exit`, `/quit` | Terminate REPL session |
+
+---
+
+## 💎 Official Commercial Model Tiers
+
+| Model ID | Public Tier Name | Input / 1M | Output / 1M | Target Capabilities |
+| :--- | :--- | :---: | :---: | :--- |
+| `aethos-nova-low` | ⚡ AETHOS - NOVA (Low) | €0.50 | €1.50 | High-velocity tactical recon, stream filtering, and fast sentinel checks. |
+| `aethos-nova` | 🛡️ AETHOS - NOVA (Normal) | €2.50 | €10.00 | Balanced polyglot code generation, API design, and vulnerability mitigation. |
+| `aethos-nova-high` | 👑 AETHOS - NOVA (High) | €8.00 | €28.00 | Deep multi-vector cognitive reasoning, AST synthesis, and red-team exploit analysis. |
+
+---
+
+## 🔒 Security & Privacy Architecture
+
+- **Zero-Data Retention Gateway**: Commercial requests processed via `https://api.luminiaproductions.com` operate under strict zero-data retention enclaves.
+- **Safe Execution Boundary**: The workspace tools harness blocks hazardous commands (`rm -rf /`, `mkfs`, fork bombs) and confines operations to safe local directories.
+- **Developer Billing Portal**: Manage credit balances, payment methods, and invoices at [https://platform.luminiaproductions.com/portal.html](https://platform.luminiaproductions.com/portal.html).
+
+---
+
+© 2026 Luminia Productions. All rights reserved. Sovereign Intelligence & Offensive Security Architecture.

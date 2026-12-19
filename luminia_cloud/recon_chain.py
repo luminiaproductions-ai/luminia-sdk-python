@@ -19,14 +19,14 @@ Features:
 Usage:
     from luminia_cloud.recon_chain import ReconChainEngine
     engine = ReconChainEngine(verbose=True)
-
+    
     # Single target
     report = engine.run("boutique-batman.com", depth="full")
     print(report.markdown)
-
+    
     # Batch mode
     reports = engine.batch_run(["target1.com", "target2.io"], depth="quick")
-
+    
     # Push to Godseye
     engine.push_to_godseye(report)
 """
@@ -106,7 +106,7 @@ class ReconReport:
                 detail_str = json.dumps(f.details, ensure_ascii=False)[:200] if f.details else ""
                 lines.append(f"- `{f.value}` [{f.source}] {detail_str}")
             lines.append("")
-
+        
         # Technology stack
         if "tech" in by_cat:
             lines.append("#### TECHNOLOGY STACK")
@@ -172,42 +172,42 @@ class ReconChainEngine:
             timestamp=datetime.now(timezone.utc).isoformat(),
             depth=depth,
         )
-
+        
         # Step 1: DNS resolution
         ips = self._resolve_domain_with_public_dns(target)
         for ip in ips:
             if self._add_finding(ip, "dns", "ip", {"type": "A/AAAA"}):
                 report.findings.append(Finding(value=ip, source="dns", category="ip", details={"type": "A/AAAA"}))
-
+        
         time.sleep(self.rate_limit_delay)
-
+        
         # Step 2: Port scan
         open_ports = self._scan_open_ports(ips[:5])  # Limit to first 5 IPs
         for port_info in open_ports:
             if self._add_finding(port_info["port"], "port_scan", "port", port_info.get("details")):
                 report.findings.append(Finding(value=port_info["port"], source="port_scan", category="port", details=port_info.get("details")))
-
+        
         time.sleep(self.rate_limit_delay)
-
+        
         # Step 3: Certificate extraction
         certs = self._extract_cert_info(ips[:3], target)
         for cert_info in certs:
             if self._add_finding(cert_info.get("subject", "unknown"), "tls", "cert", cert_info):
                 report.findings.append(Finding(value=cert_info.get("subject", "unknown"), source="tls", category="cert", details=cert_info))
-
+        
         time.sleep(self.rate_limit_delay)
-
+        
         # Step 4: Subdomain enumeration via crt.sh
         subdomains = self._subdomain_enum(target)
         for sub in subdomains:
             if self._add_finding(sub, "crt.sh", "subdomain"):
                 report.findings.append(Finding(value=sub, source="crt.sh", category="subdomain"))
-
+        
         report.metadata["ip_count"] = len(ips)
         report.metadata["open_port_count"] = len(open_ports)
         report.metadata["cert_count"] = len(certs)
         report.metadata["subdomain_count"] = len(subdomains)
-
+        
         self._log(f"Recon complete: {len(report.findings)} findings")
         return report
 
@@ -218,7 +218,7 @@ class ReconChainEngine:
         """
         results: List[str] = []
         seen: set[str] = set()
-
+        
         # Try dnspython with public resolvers
         if dns is not None:
             for server in PUBLIC_DNS_SERVERS:
@@ -226,7 +226,7 @@ class ReconChainEngine:
                     resolver = dns.resolver.Resolver(configure=False)
                     resolver.nameservers = [server]
                     resolver.lifetime = self.timeout
-
+                    
                     # IPv4
                     try:
                         answers = resolver.resolve(domain, "A")
@@ -237,7 +237,7 @@ class ReconChainEngine:
                                 results.append(ip)
                     except Exception:
                         pass
-
+                    
                     # IPv6
                     try:
                         answers = resolver.resolve(domain, "AAAA")
@@ -248,12 +248,12 @@ class ReconChainEngine:
                                 results.append(ip)
                     except Exception:
                         pass
-
+                    
                     if results:
                         break  # Success on this resolver, stop trying others
                 except Exception as e:
                     self._log(f"DNS via {server} failed: {e}")
-
+        
         # Fallback to system resolver if dnspython unavailable or failed
         if not results:
             try:
@@ -265,13 +265,13 @@ class ReconChainEngine:
                         results.append(ip)
             except Exception as e:
                 self._log(f"System DNS fallback failed: {e}")
-
+        
         return results
 
     def _scan_open_ports(self, ips: List[str]) -> List[Dict[str, Any]]:
         """Scan common ports across multiple IPs in parallel."""
         open_ports: List[Dict[str, Any]] = []
-
+        
         def check_port(ip: str, port: int) -> Optional[Dict[str, Any]]:
             try:
                 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -286,7 +286,7 @@ class ReconChainEngine:
             except Exception:
                 pass
             return None
-
+        
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
             futures = [
                 executor.submit(check_port, ip, port)
@@ -297,7 +297,7 @@ class ReconChainEngine:
                 res = future.result()
                 if res:
                     open_ports.append(res)
-
+        
         return sorted(open_ports, key=lambda x: (x["details"]["ip"], x["details"]["port_num"]))
 
     def _extract_cert_info(self, ips: List[str], hostname: str) -> List[Dict[str, Any]]:
@@ -305,19 +305,19 @@ class ReconChainEngine:
         import ssl
         certs: List[Dict[str, Any]] = []
         seen_subjects: set[str] = set()
-
+        
         for ip in ips:
             try:
                 ctx = ssl.create_default_context()
                 ctx.check_hostname = False  # Allow self-signed during recon
                 ctx.verify_mode = ssl.CERT_NONE
-
+                
                 with socket.create_connection((ip, 443), timeout=self.timeout) as sock:
                     with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                         cert = ssock.getpeercert(binary_form=True)
                         if not cert:
                             continue
-
+                        
                         # Parse subject using cryptography if available
                         try:
                             from cryptography import x509
@@ -342,7 +342,7 @@ class ReconChainEngine:
                             issuer_str = lines[1].replace("issuer=", "") if len(lines) > 1 else "unknown"
                             not_before = lines[2].split("=")[1] if len(lines) > 2 and "=" in lines[2] else "unknown"
                             not_after = lines[3].split("=")[1] if len(lines) > 3 and "=" in lines[3] else "unknown"
-
+                        
                         if subject_str not in seen_subjects:
                             seen_subjects.add(subject_str)
                             certs.append({
@@ -354,24 +354,24 @@ class ReconChainEngine:
                             })
             except Exception as e:
                 self._log(f"Cert extraction failed for {ip}: {e}")
-
+        
         return certs
 
     def _subdomain_enum(self, domain: str) -> List[str]:
         """Enumerate subdomains via crt.sh."""
         import urllib.request
         import urllib.parse
-
+        
         url = f"https://crt.sh/?q=%25.{urllib.parse.quote(domain)}&output=json"
         req = urllib.request.Request(
             url,
             headers={"User-Agent": "AETHOS-ReconChain/4.0 (Defensive Security Telemetry)"},
         )
-
+        
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 rows = json.loads(r.read().decode("utf-8"))
-
+            
             subs: set[str] = set()
             for row in rows:
                 name_value = row.get("name_value", "")
@@ -379,7 +379,7 @@ class ReconChainEngine:
                     name = name.strip().lstrip("*.").lower()
                     if name and name.endswith(domain):
                         subs.add(name)
-
+            
             return sorted(subs)
         except Exception as e:
             self._log(f"Subdomain enum failed: {e}")
