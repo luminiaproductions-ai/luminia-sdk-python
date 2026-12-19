@@ -49,7 +49,7 @@ from luminia_cloud.agentic_engine import (
     compact_context,
 )
 
-__version__ = "3.0.0"
+__version__ = "3.0.1"
 
 __all__ = [
     "CommercialTUI",
